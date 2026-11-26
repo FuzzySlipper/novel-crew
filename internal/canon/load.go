@@ -32,6 +32,8 @@ type loader struct {
 func Load(snap Snapshot) (*Book, []diag.Finding) {
 	l := &loader{book: &Book{
 		Rev:        snap.Rev,
+		PageByPath: map[string]*Page{},
+		Files:      map[string]bool{},
 		IDs:        map[string]Entity{},
 		Characters: map[string]*Character{},
 		Places:     map[string]*Page{},
@@ -46,6 +48,7 @@ func Load(snap Snapshot) (*Book, []diag.Finding) {
 	files := append([]File(nil), snap.Files...)
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	for _, f := range files {
+		l.book.Files[f.Path] = true
 		l.file(f)
 	}
 	l.order()
@@ -126,6 +129,7 @@ func (l *loader) file(f File) {
 	}
 	page.ID = id
 	l.book.Pages = append(l.book.Pages, page)
+	l.book.PageByPath[page.Path] = page
 
 	if facts := get(root, "facts"); facts != nil {
 		if !declaringKinds[kind] {
@@ -157,6 +161,12 @@ func (l *loader) file(f File) {
 		l.book.Scenes[id] = p.scene(root, page)
 	case KindTimeline:
 		l.timelines = append(l.timelines, p.timeline(root, page))
+	case KindStyle:
+		if l.book.Style != nil {
+			l.findings.Add(diag.Error, "style.duplicate", f.Path, 1, id, "a book has one style page; %s is already it", l.book.Style.Path)
+			return
+		}
+		l.book.Style = &Style{Page: page, BudgetTokens: p.number(get(root, "packet_budget_tokens"), "packet_budget_tokens")}
 	case KindOutline:
 		l.outlines = append(l.outlines, p.outline(root, page))
 	}

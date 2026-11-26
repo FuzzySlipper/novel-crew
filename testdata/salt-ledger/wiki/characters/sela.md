@@ -19,3 +19,7 @@ start:
 # Sela
 
 Captain of the customs watch. Distrusts mainlanders on principle.
+
+## Voice
+
+Clipped, official, all questions. Uses people's full names.

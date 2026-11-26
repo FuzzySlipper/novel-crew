@@ -9,7 +9,7 @@ chapter: 2
 seq: 2
 pov: mara
 place: reef-light
-time: "Nine years before"
+time: "A winter night"
 present: [mara]
 register: breather
 latitude: ["dialogue wording"]

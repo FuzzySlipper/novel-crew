@@ -38,7 +38,7 @@ func TestFixtureLoads(t *testing.T) {
 	if got, want := b.ReadingOrder, []string{"s01", "s02", "s03", "s04", "s05", "s06"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("reading order = %v, want %v", got, want)
 	}
-	if got, want := b.StoryOrder, []string{"s04", "s01", "s02", "bond-store-fire", "s03", "s05"}; !reflect.DeepEqual(got, want) {
+	if got, want := b.StoryOrder, []string{"s04", "mara-sent-to-kell", "s01", "s02", "bond-store-fire", "s03", "s05"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("story order = %v, want %v", got, want)
 	}
 	if b.Period["s04"] != "Nine years before" || b.Period["bond-store-fire"] != "The audit" {
@@ -47,7 +47,7 @@ func TestFixtureLoads(t *testing.T) {
 	if got := b.Position["s04"]; got != (canon.Position{Chapter: 2, Seq: 2}) {
 		t.Errorf("s04 position = %v", got)
 	}
-	if len(b.Characters) != 3 || len(b.Places) != 5 || len(b.Scenes) != 6 || len(b.Events) != 6 {
+	if len(b.Characters) != 3 || len(b.Places) != 6 || len(b.Scenes) != 6 || len(b.Events) != 7 {
 		t.Errorf("characters %d, places %d, scenes %d, events %d", len(b.Characters), len(b.Places), len(b.Scenes), len(b.Events))
 	}
 	// s06 shows s05 rather than defining an event of its own.

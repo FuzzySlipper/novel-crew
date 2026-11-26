@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
+	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
@@ -18,19 +20,23 @@ import (
 
 const usage = `usage: novelist COMMAND ...
 
-  lint  BOOK [--canon REV | --worktree] [--format text|json] [--fail-on SEVERITY]
-        canon checks: references, order, changes against derived state
-  state BOOK CHARACTER --at SCENE|EVENT [--canon REV | --worktree] [--format text|json]
-        a character's derived state at the start of a scene or event
+  lint    BOOK [--canon REV | --worktree] [--format text|json] [--fail-on SEVERITY]
+          canon checks: references, order, changes against derived state
+  compile BOOK [--canon REV] [--scenes RANGE] [--format text|json]
+          build packets into the book store's packet cache
+  state   BOOK CHARACTER --at SCENE|EVENT [--canon REV | --worktree] [--format text|json]
+          a character's derived state at the start of a scene or event
 
-Not built yet: compile, write, check, trim, run, report, route.
+Not built yet: write, check, trim, run, report, route.
 
 BOOK names a book in the configuration ($NOVELIST_CONFIG, else
 ~/.config/novelist/books.yml). --canon defaults to the canon repository's HEAD;
---worktree reads its working tree instead.
+--worktree reads its working tree instead (lint and state only). RANGE is a
+comma-separated list of scene IDs and ranges in reading order: s01,s03..s07.
 
-Exit codes: 0 ran, 1 a lint finding at or above --fail-on, 2 usage error,
-3 the configuration or canon could not be read.
+Exit codes: 0 ran, 1 a lint finding at or above --fail-on, or compile refused
+the canon or failed a scene, 2 usage error, 3 the configuration or canon could
+not be read.
 `
 
 // Exit codes, as den-wiki lint uses them.
@@ -41,21 +47,27 @@ const (
 	exitRead     = 3
 )
 
-var planned = map[string]bool{"compile": true, "write": true, "check": true, "trim": true, "run": true, "report": true, "route": true}
+var planned = map[string]bool{"write": true, "check": true, "trim": true, "run": true, "report": true, "route": true}
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stdout, os.Stderr, service.GitStores))
+	os.Exit(run(context.Background(), os.Args[1:], env{
+		getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr,
+		open: service.GitStores, packets: service.DirPackets,
+	}))
 }
 
+// env is what the command needs from outside: the environment, output, and
+// how to open each book's canon and packet cache.
 type env struct {
-	getenv func(string) string
-	stdout io.Writer
-	stderr io.Writer
-	open   service.StoreOpener
+	getenv  func(string) string
+	stdout  io.Writer
+	stderr  io.Writer
+	open    service.StoreOpener
+	packets service.PacketsOpener
 }
 
-func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer, open service.StoreOpener) int {
-	e := env{getenv: getenv, stdout: stdout, stderr: stderr, open: open}
+func run(ctx context.Context, args []string, e env) int {
+	stdout, stderr := e.stdout, e.stderr
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprint(stdout, usage)
 		return exitOK
@@ -65,6 +77,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return e.lint(ctx, args[1:])
 	case cmd == "state":
 		return e.state(ctx, args[1:])
+	case cmd == "compile":
+		return e.compile(ctx, args[1:])
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "novelist: %s is not built yet\n", cmd)
 		return exitUsage
@@ -127,7 +141,7 @@ func (e env) service() (*service.Service, int) {
 		fmt.Fprintln(e.stderr, "novelist:", err)
 		return nil, exitRead
 	}
-	return service.New(cfg, e.open), exitOK
+	return service.New(cfg, e.open, e.packets), exitOK
 }
 
 func (e env) fail(err error) int {
@@ -225,6 +239,69 @@ func (e env) state(ctx context.Context, args []string) int {
 	}
 	writeState(e.stdout, r)
 	return exitOK
+}
+
+func (e env) compile(ctx context.Context, args []string) int {
+	fs := e.flagSet("compile")
+	rev := fs.String("canon", "", "canon commit (default HEAD)")
+	scenes := fs.String("scenes", "", "scenes to compile, e.g. s01,s03..s07 (default all)")
+	format := fs.String("format", "text", "output format: text or json")
+	worktree := fs.Bool("worktree", false, "not accepted: compile pins a canon commit")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if *worktree {
+		fmt.Fprintln(e.stderr, "novelist compile: packets are built from a commit, never the working tree; commit the canon and compile that")
+		return exitUsage
+	}
+	if len(positional) != 1 {
+		fmt.Fprintln(e.stderr, "novelist compile: want exactly one BOOK")
+		return exitUsage
+	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist compile: --format must be text or json, not %q\n", *format)
+		return exitUsage
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	report, err := svc.Compile(ctx, positional[0], *rev, *scenes)
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, report)
+	} else {
+		writeCompile(e.stdout, report)
+	}
+	if report.Failed() {
+		return exitFindings
+	}
+	return exitOK
+}
+
+func writeCompile(w io.Writer, r service.CompileReport) {
+	fmt.Fprintf(w, "%s at %s, packet format %d\n", r.Book, short(r.Canon), r.Format)
+	if len(r.LintErrors) > 0 {
+		for _, f := range r.LintErrors {
+			fmt.Fprintln(w, f)
+		}
+		fmt.Fprintf(w, "compile refused: the canon has %d lint errors\n", len(r.LintErrors))
+		return
+	}
+	counts := map[string]int{}
+	for _, s := range r.Scenes {
+		counts[s.Status]++
+		detail := s.Path
+		if s.Error != "" {
+			detail = s.Error
+		}
+		fmt.Fprintf(w, "  %-8s %6d tokens  %-11s %s\n", s.Scene, s.Tokens, strings.ReplaceAll(s.Status, "_", " "), detail)
+	}
+	fmt.Fprintf(w, "%d packets: %d written, %d unchanged, %d over budget, %d failed\n", len(r.Scenes),
+		counts[bookstore.Written], counts[bookstore.Unchanged], counts[service.OverBudget], counts[service.Failed])
 }
 
 func writeJSON(w io.Writer, v any) {

@@ -26,6 +26,7 @@ type Result struct {
 func Run(snap canon.Snapshot) Result {
 	book, findings := canon.Load(snap)
 	findings = append(findings, References(book)...)
+	findings = append(findings, Pages(book)...)
 	d := state.Derive(book)
 	findings = append(findings, d.Findings...)
 	diag.Sort(findings)
@@ -194,6 +195,47 @@ func (c *checker) scene(s *canon.Scene) {
 	if checked {
 		c.findings.Add(diag.Error, "scene.pov_absent", s.Path, s.POV.Line, s.ID, "pov %s is not present at %s", s.POV.ID, strings.Join(s.EventIDs(), ", "))
 	}
+}
+
+// Pages checks what compile takes from page bodies: each character's voice
+// notes, the style page and a section for every register in use, and body
+// links that lead nowhere.
+func Pages(b *canon.Book) []diag.Finding {
+	var findings diag.List
+	for _, id := range sorted(b.Characters) {
+		ch := b.Characters[id]
+		if _, sections := canon.Sections(ch.Body); !has(sections, "voice") {
+			findings.Add(diag.Warning, "character.no_voice", ch.Path, ch.BodyLine, id, "character %s has no ## Voice section, so packets carry no voice notes for them", id)
+		}
+	}
+	if len(b.ReadingOrder) > 0 {
+		if b.Style == nil {
+			findings.Add(diag.Warning, "style.missing", "", 0, "", "there is no style page, so compile cannot run")
+		} else {
+			_, sections := canon.Sections(b.Style.Body)
+			reported := map[string]bool{}
+			for _, id := range b.ReadingOrder {
+				reg := b.Scenes[id].Register
+				if canon.Registers[reg] && !reported[reg] && !has(sections, reg) {
+					reported[reg] = true
+					findings.Add(diag.Warning, "style.no_register", b.Style.Path, b.Style.BodyLine, b.Style.ID, "the style page has no ## section for the %s register, which %s uses", reg, id)
+				}
+			}
+		}
+	}
+	for _, p := range b.Pages {
+		for _, target := range canon.Links(p) {
+			if !b.Files[target] {
+				findings.Add(diag.Warning, "link.broken", p.Path, p.BodyLine, p.ID, "the body links to %s, which is not in the canon", target)
+			}
+		}
+	}
+	return findings
+}
+
+func has(sections []canon.Section, title string) bool {
+	_, ok := canon.Find(sections, title)
+	return ok
 }
 
 func sorted[V any](m map[string]V) []string {

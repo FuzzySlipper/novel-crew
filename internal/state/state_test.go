@@ -162,14 +162,20 @@ func TestFixtureState(t *testing.T) {
 	if len(d.Findings) != 0 {
 		t.Fatalf("findings: %v", d.Findings)
 	}
-	if want := []string{"s04", "s01", "s02", "bond-store-fire", "s03", "s05"}; !reflect.DeepEqual(d.Order, want) {
+	if want := []string{"s04", "mara-sent-to-kell", "s01", "s02", "bond-store-fire", "s03", "s05"}; !reflect.DeepEqual(d.Order, want) {
 		t.Fatalf("order = %v, want %v", d.Order, want)
 	}
 
 	// The flashback happens first on the timeline, so it is known in s01
 	// although it is read fourth.
+	// Starting state is the start of the timeline, nine years before the
+	// audit; an offstage event carries Mara into the main story.
+	young := at(t, d, "mara", "s04")
+	if young.Wants.Value != "For her brother's boat to come home." || len(young.Knows) != 0 {
+		t.Errorf("mara at s04: %+v", young)
+	}
 	mara := at(t, d, "mara", "s01")
-	if mara.Knows["brother-drowned"] != "s04" || mara.Knows["customs-tithe"] != state.Start {
+	if mara.Knows["brother-drowned"] != "s04" || mara.Knows["customs-tithe"] != "mara-sent-to-kell" || mara.Wants.Since != "mara-sent-to-kell" {
 		t.Errorf("mara at s01 knows %v", mara.Knows)
 	}
 	if len(mara.Carries) != 0 {

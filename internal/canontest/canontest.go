@@ -2,23 +2,37 @@
 package canontest
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"testing"
 
 	"novel-crew/internal/canon"
 )
 
 // Page renders a canon page with den-wiki's required frontmatter, the given
-// type and id, and extra frontmatter lines.
+// type and id, and extra frontmatter lines. A character page's body has a
+// voice section, so lint does not ask for one.
 func Page(kind, id, extra string) string {
+	body := "Body.\n"
+	if kind == "character" {
+		body = "Body.\n\n## Voice\n\nPlain.\n"
+	}
+	return PageBody(kind, id, extra, body)
+}
+
+// PageBody is Page with the given body.
+func PageBody(kind, id, extra, body string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\ntype: %s\nid: %s\ntitle: %s\ntags: []\ncuration: unreviewed\nupdated: 2026-11-26\n", kind, id, id)
 	if extra != "" {
 		b.WriteString(strings.TrimRight(extra, "\n") + "\n")
 	}
-	b.WriteString("---\n\nBody.\n")
+	b.WriteString("---\n\n" + body)
 	return b.String()
 }
 
@@ -47,6 +61,7 @@ func Base() canon.MemStore {
 		"wiki/world.md": Page("world", "isle", "facts:\n  secret: \"The tower is empty.\"\n  rumour:\n    says: \"Ben is a spy.\"\n    true: false"),
 		"wiki/ann.md":   Page("character", "ann", "start:\n  at: quay\n  carries: [lamp]\n  wants: \"To leave.\""),
 		"wiki/ben.md":   Page("character", "ben", "start:\n  at: tower\n  relationships: {ann: trusts}"),
+		"wiki/style.md": PageBody("style", "style", "", "Close third, past tense.\n\n## Workhorse\n\nPlain.\n\n## Set piece\n\nMay rise.\n\n## Breather\n\nLoose.\n"),
 	}
 }
 
@@ -93,4 +108,43 @@ func Event(id, extra string) string {
 func Fixture() string {
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(file), "..", "..", "testdata", "salt-ledger")
+}
+
+// GitRepo copies the fixture into a new git repository with one commit, made
+// with a fixed author and date so its hash depends only on the fixture.
+func GitRepo(t testing.TB) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(Fixture())); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE=2026-11-26T12:00:00Z", "GIT_COMMITTER_DATE=2026-11-26T12:00:00Z")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	run("add", ".")
+	run("commit", "-q", "-m", "fixture")
+	return dir
+}
+
+// AtCommit wraps a store so its snapshots claim a commit, for testing code
+// that refuses working-tree canon.
+type AtCommit struct {
+	Store canon.Store
+	Rev   string
+}
+
+// Snapshot returns the wrapped store's snapshot under Rev.
+func (a AtCommit) Snapshot(ctx context.Context, rev string) (canon.Snapshot, error) {
+	snap, err := a.Store.Snapshot(ctx, rev)
+	snap.Rev = a.Rev
+	return snap, err
 }

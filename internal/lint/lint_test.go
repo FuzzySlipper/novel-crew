@@ -114,3 +114,36 @@ func TestRunCollectsAndSorts(t *testing.T) {
 		t.Errorf("codes = %v", got)
 	}
 }
+
+func TestPages(t *testing.T) {
+	base := func() canon.MemStore { return canontest.Book([2]string{"s1", "register: set_piece"}) }
+	tests := []struct {
+		name  string
+		edit  func(canon.MemStore)
+		codes []string
+	}{
+		{"clean", func(canon.MemStore) {}, nil},
+		{"no voice", func(m canon.MemStore) {
+			m["wiki/ann.md"] = canontest.PageBody("character", "ann", "start:\n  at: quay", "Ann.\n")
+		}, []string{"character.no_voice"}},
+		{"no style page", func(m canon.MemStore) { delete(m, "wiki/style.md") }, []string{"style.missing"}},
+		{"register without a section", func(m canon.MemStore) {
+			m["wiki/style.md"] = canontest.PageBody("style", "style", "", "## Workhorse\n\nPlain.\n")
+		}, []string{"style.no_register"}},
+		{"second style page", func(m canon.MemStore) {
+			m["wiki/style2.md"] = canontest.PageBody("style", "style-two", "", "x\n")
+		}, []string{"style.duplicate"}},
+		{"broken link", func(m canon.MemStore) {
+			m["wiki/tower.md"] = canontest.PageBody("place", "tower", "", "Near [the quay](quay.md) and [the mill](mill.md).\n")
+		}, []string{"link.broken"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := base()
+			tt.edit(m)
+			if got := codes(run(t, m).Findings); !reflect.DeepEqual(got, tt.codes) {
+				t.Errorf("codes = %v, want %v", got, tt.codes)
+			}
+		})
+	}
+}

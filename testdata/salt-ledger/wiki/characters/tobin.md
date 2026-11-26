@@ -17,3 +17,8 @@ start:
 # Tobin
 
 Keeper of the harbour ledger for twenty years. Kind, careful, and in debt.
+
+## Voice
+
+Warm and roundabout; tells a story to avoid a straight answer. Calls Mara
+"auditor" when he is nervous.

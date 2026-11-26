@@ -6,7 +6,7 @@ before the first milestone: the typed form of `changes`, the split between
 story time (the timeline of events) and reading order (the outline), the
 split between the compiled packet and the continuity tail, the writer's
 output, invention triage, findings, and `run.yml`. `novelist lint` and
-`novelist state` are built.
+`novelist state` and `novelist compile` are built.
 
 ## What it is
 
@@ -305,7 +305,11 @@ Relationship values, `wants` and `feels` are free text. Code compares them
 only as strings, to report when they changed. Between events a character is
 wherever they last were: canon need not say where they spent the years
 between two periods, and the next event they are present at sets their
-place.
+place. When a book reaches back years, the starting state is the earliest one,
+and events (offstage ones if need be) carry each character into the main
+story: in the fixture, Mara starts as a girl at the reef light, and an
+offstage event, being sent to Kell, gives her the wants she opens the book
+with.
 
 #### Changes
 
@@ -363,32 +367,55 @@ den-wiki's, each lint finding has a stable code, and codes are never reused
 
 ## The packet
 
-`novelist compile` builds one packet per scene from a pinned canon commit,
-into the book store's packet cache at
-`packets/<book>/<canon-commit>/<format>/<scene>.md`. A compiled packet is
+`novelist compile` builds one packet per scene in the outline from a pinned
+canon commit, into the book store's packet cache at
+`<store>/packets/<canon-commit>/<format>/<scene>.md`. It refuses a canon with
+lint errors, and it never reads the working tree. A compiled packet is
 deterministic: the same canon commit and compiler version produce
 byte-identical packets. The compiler version is the packet format version, a
-number in the code raised whenever compile's output could change; golden
-tests fail when output changes without it. Each packet holds:
+number in the code raised whenever compile's output could change for the same
+canon. Two things hold it to that: golden packets for the fixture show every
+change in output for review, and the cache refuses to replace a cached packet
+with different bytes, so a compiler change without a bump fails the first
+time an old commit is recompiled.
 
-1. The scene spec, in full.
-2. The derived state of every character present, at the start of the scene:
-   only what this scene can use, not their whole history.
-3. The `place` page, and the `world` pages the beats link to.
-4. Voice notes for each speaking character, and the `style` page's section
-   for this scene's register, with its examples.
-5. The writer's instructions, including how to declare inventions.
+A packet is a YAML header for tools, then the body the writer reads. The
+body holds:
 
-A packet's header records the canon commit, the compiler version, and its
-inputs: each canon page it drew from, with that page's git blob hash, and the
-events whose `changes` its derived state used. A regression run recompiles
-and re-runs exactly the scenes whose inputs changed.
+1. **The scene**: its place in reading order, point of view, register,
+   length and latitude; its own event (place, story time, who is present, and
+   each change rendered as a sentence that must happen on the page) or, for a
+   scene with `shows`, each event it shows with that event's own beats; the
+   scene's beats; and each recalled event with its beats.
+2. **The characters present**, at the start of the scene: each one's
+   description (their page's text before its first section), their derived
+   state now (where they last were, what they know, believe and carry, their
+   injuries, how they stand towards the others present, what they want and
+   feel), not its history, and their page's `## Voice` section.
+3. **The places** of the events the scene shows, and the `world` pages the
+   scene's beats link to.
+4. **The style**: the `style` page's opening, and its section for this
+   scene's register (`## Workhorse`, `## Set piece` or `## Breather`), with
+   its examples.
+
+The writer's instructions, including how to declare inventions, are not in
+the packet: they are the run's versioned writer prompt, attached at write
+time with the continuity tail, so a packet depends only on canon.
+
+The header records the canon commit, the format, the events the scene shows,
+the earlier events the characters' state was derived from (`state_from`),
+the body's size and budget, and the inputs: each canon page the packet drew
+from, with its git blob hash. That includes the pages declaring every fact
+and item mentioned, the pages of the `state_from` events, the outline and the
+timeline. A regression run recompiles and re-runs exactly the scenes whose
+inputs changed.
 
 A packet has a size budget, set on the `style` page as
 `packet_budget_tokens`, so a cheap writer reads a tight brief rather than the
-wiki. Tokens are estimated by a fixed rule in code, so the check is
-deterministic. Compile fails a scene whose packet is over budget and reports
-its largest parts.
+wiki. Tokens are estimated by a fixed rule in code, a token per four
+characters of the body, so the check is deterministic. Compile fails a scene
+whose packet is over budget, caches nothing for it, and reports its largest
+parts.
 
 ### The continuity tail
 
@@ -397,7 +424,7 @@ in reading order from the same run: the last whole paragraphs that fit in the
 run's `tail_words` (300 to 500), and at least one paragraph. It is the only
 input not taken from canon, so it is not part of the compiled packet and does
 not affect its determinism. It is appended when the scene is written, under a
-heading that names the run and scene it came from. The first scene in page
+heading that names the run and scene it came from. The first scene in reading
 order has none.
 
 A run stores each packet as the writer received it, tail included, in
@@ -545,7 +572,7 @@ everything else as it was. Its output is checked again by the `polish`,
 A run is a configuration plus its results:
 
 ```
-runs/<book>/<run-id>/
+<store>/runs/<run-id>/
   run.yml            canon commit, compiler version, models and settings per role, scenes
   packets/<scene>.md packet as the writer received it, continuity tail included
   prose/<scene>.md
@@ -694,6 +721,15 @@ books:
     store: /home/patch/novels/salt-ledger-store   # packet cache and runs; needed from compile on
 ```
 
+### novelist compile
+
+`novelist compile BOOK [--canon REV] [--scenes RANGE] [--format text|json]`
+compiles the chosen scenes (default: every scene in the outline) at a canon
+commit (default `HEAD`), and reports each scene as `written`, `unchanged`
+(the same bytes were already cached), `over_budget` or `failed`. It exits `1`
+when it refuses the canon for lint errors or any scene does not compile,
+and `2` when the book has no `store:` or the range names an unknown scene.
+
 ### novelist lint
 
 `novelist lint BOOK [--canon REV | --worktree] [--format text|json]
@@ -720,6 +756,11 @@ lint checks everything else about the repository.
 | `id.duplicate` | error | An ID is declared twice, across pages, facts, items and injuries |
 | `decl.misplaced` | warning | Facts or items declared on a page type that should not hold them |
 | `character.no_start` | warning | A character page has no `start:` |
+| `character.no_voice` | warning | A character page has no `## Voice` section, so packets carry no voice notes |
+| `style.missing` | warning | There are scenes but no style page, so compile cannot run |
+| `style.duplicate` | error | More than one style page |
+| `style.no_register` | warning | The style page has no section for a register a scene uses |
+| `link.broken` | warning | A page body links to a Markdown file not in the canon |
 | `change.unknown_op` | error | A change names an unknown operation |
 | `change.shape` | error | A change has missing or extra fields, or a list of `who` where it takes one |
 | `outline.missing` | error | There are scenes but no outline |
@@ -789,8 +830,8 @@ second, crew integration only once the method holds.
 | --- | --- | --- | --- |
 | 0. Spec | What code has to decide: the `changes` vocabulary, the timeline and events, the packet and continuity tail split, writer output, findings, triage, `run.yml`. | Approval. | Done, 2026-11-26. |
 | 1. Canon, lint, state | Canon parsing; git, working-tree and in-memory stores; derivation over the timeline with contradiction and recall checks; `novelist lint` and `novelist state`; the `salt-ledger` fixture. | Nothing. | Done, 2026-11-26. |
-| 2. Compile | Deterministic packets in the book store's packet cache; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden tests that fail when output changes without a format version bump. | A store location per book in the configuration. | Next. |
-| 3. Models and write | The runner interface (`claude -p`, `codex exec`, a scripted fake), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist write`. | The cheap writer model. | |
+| 2. Compile | Deterministic packets in the book store's packet cache, which refuses to replace a packet with different bytes; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden packets for the fixture; `novelist compile`. Lint gained the checks compile relies on (voice notes, the style page's register sections, broken links). | A store location per book in the configuration (`store:`). | Done, 2026-11-26. |
+| 3. Models and write | The runner interface (`claude -p`, `codex exec`, a scripted fake), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist write`. | The cheap writer model. | Next. |
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; triage files and their checks; `novelist check`, `report --against` and `run`. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | |
 | 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The canon location decision (a or b), and the novella canon itself, written with planner sessions. | |
 

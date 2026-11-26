@@ -78,6 +78,9 @@ type Derivation struct {
 	after   map[string]map[string]*Character
 	current map[string]*Character
 	holder  map[string]string
+	// touched lists, per character, the events whose presence or changes
+	// involved them, in story order.
+	touched map[string][]string
 }
 
 // Derive applies starting state, then each event's presence and changes in
@@ -88,7 +91,7 @@ func Derive(b *canon.Book) *Derivation {
 	d := &Derivation{
 		Book: b, Order: b.StoryOrder, index: map[string]int{},
 		before: map[string]map[string]*Character{}, after: map[string]map[string]*Character{},
-		current: map[string]*Character{}, holder: map[string]string{},
+		current: map[string]*Character{}, holder: map[string]string{}, touched: map[string][]string{},
 	}
 	for i, id := range d.Order {
 		d.index[id] = i
@@ -172,8 +175,26 @@ func (d *Derivation) starting() {
 	}
 }
 
+func (d *Derivation) touch(character, event string) {
+	list := d.touched[character]
+	if len(list) == 0 || list[len(list)-1] != event {
+		d.touched[character] = append(list, event)
+	}
+}
+
 func (d *Derivation) event(s *canon.Event) {
 	b := d.Book
+	for _, r := range s.Present {
+		d.touch(r.ID, s.ID)
+	}
+	for _, ch := range s.Changes {
+		for _, who := range ch.Who {
+			d.touch(who, s.ID)
+		}
+		if ch.Op == canon.OpGives {
+			d.touch(ch.To, s.ID)
+		}
+	}
 	for _, r := range s.Present {
 		c, ok := d.current[r.ID]
 		if !ok {
@@ -411,6 +432,27 @@ func (d *Derivation) heardOf(character, recalled, by string) bool {
 		}
 	}
 	return false
+}
+
+// Influences returns the events before the given timeline position that
+// were present for, or changed, any of the given characters: the events
+// their derived state there was built from. They are in story order.
+func (d *Derivation) Influences(characters []string, before int) []string {
+	seen := map[string]bool{}
+	for _, c := range characters {
+		for _, ev := range d.touched[c] {
+			if d.index[ev] < before {
+				seen[ev] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for _, ev := range d.Order {
+		if seen[ev] {
+			out = append(out, ev)
+		}
+	}
+	return out
 }
 
 // Index returns an event's position on the timeline, from 0.

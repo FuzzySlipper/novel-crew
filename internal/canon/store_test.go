@@ -3,7 +3,6 @@ package canon_test
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -11,28 +10,7 @@ import (
 	"novel-crew/internal/canontest"
 )
 
-// gitRepo copies the fixture into a new git repository with one commit.
-func gitRepo(t *testing.T) string {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(canontest.Fixture())); err != nil {
-		t.Fatal(err)
-	}
-	run := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	run("init", "-q", "-b", "main")
-	run("add", ".")
-	run("commit", "-q", "-m", "fixture")
-	return dir
-}
+func gitRepo(t *testing.T) string { return canontest.GitRepo(t) }
 
 func TestGitStoreMatchesDirStore(t *testing.T) {
 	dir := gitRepo(t)

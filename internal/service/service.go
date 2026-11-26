@@ -7,6 +7,7 @@ import (
 	"context"
 	"sort"
 
+	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
@@ -20,15 +21,22 @@ type StoreOpener func(book config.Book) canon.Store
 // GitStores opens each book's canon repository with git.
 func GitStores(book config.Book) canon.Store { return canon.GitStore{Dir: book.Canon} }
 
+// PacketsOpener returns the packet cache for a book.
+type PacketsOpener func(book config.Book) bookstore.Packets
+
+// DirPackets opens each book's store directory.
+func DirPackets(book config.Book) bookstore.Packets { return bookstore.Dir{Root: book.Store} }
+
 // Service runs novelist's commands against configured books.
 type Service struct {
-	cfg  config.Config
-	open StoreOpener
+	cfg     config.Config
+	open    StoreOpener
+	packets PacketsOpener
 }
 
 // New builds a Service.
-func New(cfg config.Config, open StoreOpener) *Service {
-	return &Service{cfg: cfg, open: open}
+func New(cfg config.Config, open StoreOpener, packets PacketsOpener) *Service {
+	return &Service{cfg: cfg, open: open, packets: packets}
 }
 
 func (s *Service) lint(ctx context.Context, bookName, rev string) (lint.Result, error) {

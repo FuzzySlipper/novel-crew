@@ -19,5 +19,6 @@ changes:
   - relationship: {who: sela, with: mara, to: watching her}
 ---
 
-1. Mara comes through the gate with her papers.
+1. Mara comes through the gate of [Kell](../world/kell-harbour.md) with her
+   papers.
 2. Sela questions her and lets her through.

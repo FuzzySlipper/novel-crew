@@ -250,6 +250,14 @@ type Timeline struct {
 	Periods []Period
 }
 
+// Style is the style page.
+type Style struct {
+	*Page
+	// BudgetTokens is packet_budget_tokens: the most tokens a packet may
+	// have, or 0 for no limit.
+	BudgetTokens int
+}
+
 // Outline is the outline page.
 type Outline struct {
 	*Page
@@ -265,8 +273,12 @@ type Position struct {
 
 // Book is the whole canon at one revision.
 type Book struct {
-	Rev        string
-	Pages      []*Page
+	Rev   string
+	Pages []*Page
+	// PageByPath indexes canon pages by repository path; Files holds every
+	// wiki/ Markdown path in the snapshot, canon or not, for link checks.
+	PageByPath map[string]*Page
+	Files      map[string]bool
 	IDs        map[string]Entity
 	Characters map[string]*Character
 	Places     map[string]*Page
@@ -278,6 +290,7 @@ type Book struct {
 	Injuries map[string]*Injury
 	Outline  *Outline
 	Timeline *Timeline
+	Style    *Style
 	// ReadingOrder is the scenes in outline order. Scenes not in the outline
 	// are left out.
 	ReadingOrder []string

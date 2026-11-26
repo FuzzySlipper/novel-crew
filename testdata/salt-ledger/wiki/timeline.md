@@ -9,7 +9,7 @@ periods:
   - title: Nine years before
     events: [s04]
   - title: The audit
-    events: [s01, s02, bond-store-fire, s03, s05]
+    events: [mara-sent-to-kell, s01, s02, bond-store-fire, s03, s05]
 ---
 
 # Timeline
