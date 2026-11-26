@@ -67,8 +67,17 @@ func New(cfg config.Config, deps Deps) *Service {
 	return &Service{cfg: cfg, deps: deps}
 }
 
+// book looks a configured book up; an unknown name is the caller's mistake.
+func (s *Service) book(name string) (config.Book, error) {
+	b, err := s.cfg.Book(name)
+	if err != nil {
+		return config.Book{}, &UsageError{err.Error()}
+	}
+	return b, nil
+}
+
 func (s *Service) lint(ctx context.Context, bookName, rev string) (lint.Result, error) {
-	book, err := s.cfg.Book(bookName)
+	book, err := s.book(bookName)
 	if err != nil {
 		return lint.Result{}, err
 	}

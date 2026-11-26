@@ -36,7 +36,7 @@ func (s *Service) NewBook(ctx context.Context, configPath, name, title, canonDir
 	if !slugName.MatchString(name) {
 		return NewBookResult{}, &UsageError{fmt.Sprintf("book name %q is not a lowercase slug", name)}
 	}
-	if _, err := s.cfg.Book(name); err == nil {
+	if _, err := s.book(name); err == nil {
 		return NewBookResult{}, &UsageError{fmt.Sprintf("there is already a book named %s in %s", name, configPath)}
 	}
 	if canonDir == "" || storeDir == "" {

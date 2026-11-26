@@ -1,0 +1,65 @@
+{{define "content"}}
+{{$p := .}}{{$d := .Data}}{{$r := $d.Report}}
+<h1>Run {{$r.Run}}</h1>
+<p class="dim">Writer {{$r.Writer}} · canon <code>{{short $r.Canon}}</code> · packet format {{$r.Format}} · made {{$r.Created}}</p>
+{{if $r.Checkers}}<p class="dim">Checkers: {{join $r.Checkers "; "}}</p>{{end}}
+
+<section>
+<h2>Scenes</h2>
+<table>
+<thead><tr><th>Scene</th><th class="num">Words</th><th>Target</th><th class="num">Inventions</th><th class="num">Unanchored</th><th class="num">Untriaged</th><th class="num">Outside latitude</th>{{range checkers $r}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>
+{{range $r.Rows}}{{$row := .}}<tr>
+  <td>{{if .Written}}<a href="/b/{{$p.Book}}/run/{{$r.Run}}/scene/{{.Scene}}">{{.Scene}}</a>{{else}}{{.Scene}}{{end}}</td>
+  <td class="num">{{if .Written}}{{.Words}}{{else}}<span class="dim">not written</span>{{end}}</td><td>{{.Target}}</td>
+  <td class="num">{{.Inventions}}</td><td class="num">{{.Unanchored}}</td><td class="num">{{.Untriaged}}</td><td class="num">{{.Outside}}</td>
+  {{range checkers $r}}<td>{{counts (index $row.Findings .)}}</td>{{end}}
+</tr>{{end}}
+<tr class="total"><td>Total</td><td class="num">{{$r.Total.Words}}</td><td></td><td class="num">{{$r.Total.Inventions}}</td><td class="num">{{$r.Total.Unanchored}}</td><td class="num">{{$r.Total.Untriaged}}</td><td class="num">{{$r.Total.Outside}}</td>{{range checkers $r}}<td>{{counts (index $r.Total.Findings .)}}</td>{{end}}</tr>
+</tbody>
+</table>
+<p class="dim small">Findings are e(rrors), w(arnings), n(otes); dropped findings quoted prose that is not there and count against the checker.</p>
+</section>
+
+<section>
+<h2>Polish</h2>
+<table>
+<thead><tr><th>Scene</th><th>Register</th>{{range tics}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>{{range $r.Rows}}{{if .Polish}}{{$pol := .Polish}}<tr><td>{{.Scene}}</td><td>{{$pol.Register}}</td>{{range tics}}<td class="{{if has $pol.Over .}}over{{end}}">{{rate $pol.Rates .}}{{with budget $pol.Budget .}} <span class="dim">/ {{.}}</span>{{end}}</td>{{end}}</tr>{{end}}{{end}}</tbody>
+</table>
+<p class="dim small">Rates per thousand words (dialogue_beat: share of dialogue paragraphs), against the register's budget.</p>
+</section>
+
+{{if $r.TriageProblems}}
+<section><h2>Triage problems</h2><ul>{{range $r.TriageProblems}}<li>{{.}}</li>{{end}}</ul></section>
+{{end}}
+
+<section>
+<h2>Cost by role</h2>
+<table><thead><tr><th>Role</th><th class="num">Calls</th><th class="num">Input tokens</th><th class="num">Output tokens</th><th class="num">Cost</th></tr></thead>
+<tbody>{{range $r.Cost}}<tr><td>{{.Role}}</td><td class="num">{{.Calls}}</td><td class="num">{{.Input}}</td><td class="num">{{.Output}}</td><td class="num">{{money .CostUSD}}</td></tr>{{else}}<tr><td colspan="5" class="dim">no calls recorded</td></tr>{{end}}</tbody></table>
+</section>
+
+<section>
+<h2>Compare</h2>
+<form method="get" class="inline">
+  <label>with run <select name="against"><option value="">—</option>{{range $d.Runs}}{{if ne .ID $d.Run}}<option value="{{.ID}}"{{if eq .ID $d.Other}} selected{{end}}>{{.ID}} · {{.Writer}}</option>{{end}}{{end}}</select></label>
+  <button>Compare</button>
+</form>
+{{with $d.Against}}{{$o := .}}
+<p class="dim">Run {{$o.Run}}: writer {{$o.Writer}}, canon <code>{{short $o.Canon}}</code>{{if ne $o.Canon $r.Canon}} — different canon commits, so differences may come from canon as well as the writer{{end}}.</p>
+<table>
+<thead><tr><th>Scene</th><th class="num">Words</th><th class="num">Inventions</th><th class="num">Untriaged</th><th class="num">Outside latitude</th><th>Findings</th><th></th></tr></thead>
+<tbody>
+{{range $r.Rows}}{{$mine := .}}{{with rowFor $o .Scene}}{{if and $mine.Written .Written}}<tr>
+  <td>{{$mine.Scene}}</td>
+  <td class="num">{{.Words}} → {{$mine.Words}}</td><td class="num">{{.Inventions}} → {{$mine.Inventions}}</td>
+  <td class="num">{{.Untriaged}} → {{$mine.Untriaged}}</td><td class="num">{{.Outside}} → {{$mine.Outside}}</td>
+  <td>{{counts (sum .Findings)}} → {{counts (sum $mine.Findings)}}</td>
+  <td><a href="/b/{{$p.Book}}/compare/{{$mine.Scene}}?a={{$o.Run}}&b={{$r.Run}}">side by side</a></td>
+</tr>{{end}}{{end}}{{end}}
+</tbody>
+</table>
+{{end}}
+</section>
+{{end}}

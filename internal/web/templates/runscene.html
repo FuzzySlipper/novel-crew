@@ -1,0 +1,70 @@
+{{define "content"}}
+{{$p := .}}{{$d := .Data}}{{$v := $d.View}}
+<h1><code>{{$v.Scene.ID}}</code> {{$v.Scene.Title}} <span class="dim">in run {{$v.Run}}</span></h1>
+<p class="dim">Writer {{$v.Writer}}{{if $v.Written}} · {{words $v.Prose}} words{{end}} · <a href="/b/{{$p.Book}}/compare/{{$v.Scene.ID}}?b={{$v.Run}}">compare with another run</a></p>
+{{if not $v.Written}}<p class="empty">This scene is not written in this run yet.</p>{{else}}
+<div class="legend">
+  <label><input type="checkbox" data-hide="f" checked> findings</label>
+  <label><input type="checkbox" data-hide="inv" checked> inventions</label>
+  <label><input type="checkbox" data-hide="mark" checked> polish marks</label>
+</div>
+<div class="columns wide-left">
+<section><div class="prose">{{$d.Prose}}</div></section>
+<section class="side">
+
+<h2>Findings</h2>
+{{range $d.Findings}}{{$f := .Finding}}
+<div class="item {{.Class}}" id="{{.ID}}">
+  <div><strong>{{.ID}}</strong> <span class="badge sev-{{$f.Severity}}">{{$f.Severity}}</span>{{if $f.Dropped}} <span class="badge">dropped</span>{{end}}{{if and $f.Passage (not .Found) (not $f.Dropped)}} <span class="badge">not located</span>{{end}}</div>
+  <div>{{$f.Rule}}</div>
+  {{if $f.Detail}}<div class="dim">{{$f.Detail}}</div>{{end}}
+  {{if $f.Passage}}<blockquote>{{$f.Passage}}</blockquote>{{else}}<div class="dim small">whole scene</div>{{end}}
+  <div class="dim small">page <code>{{$f.Page}}</code>{{if $f.Prompt}} · {{$f.Prompt}}{{end}}</div>
+</div>
+{{else}}<p class="empty">No findings. Run <code>novelist check {{$p.Book}} {{$v.Run}}</code>.</p>{{end}}
+
+<h2 id="inventions">Inventions and triage</h2>
+{{if $d.Saved}}<p class="good">Saved.</p>{{end}}
+{{range $d.Problems}}<p class="problem">{{.}}</p>{{end}}
+{{if $d.Inventor}}
+<form method="post" action="/b/{{$p.Book}}/run/{{$v.Run}}/scene/{{$v.Scene.ID}}/triage" class="triage">
+<label class="by">Triaged by <input name="by" value="patch" size="16"></label>
+{{range $d.Inventor}}{{$i := inv .Inv}}{{$t := .Verdict}}
+<div class="item inv" id="{{.ID}}">
+  <div><strong>{{.ID}}</strong> <span class="badge">{{$i.Kind}}</span>{{if $i.Unanchored}} <span class="badge">unanchored</span>{{end}}{{if $i.Page}} <span class="dim small">for <code>{{$i.Page}}</code></span>{{end}}</div>
+  <div>{{$i.What}}</div>
+  <div class="dim">{{$i.Why}}</div>
+  <blockquote>{{$i.Passage}}</blockquote>
+  <div class="verdict">
+    <select name="verdict.{{.ID}}" class="verdict-select">
+      <option value="">untriaged</option>
+      {{range $d.Verdicts}}<option value="{{.}}"{{if eq . $t.Verdict}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <select name="latitude.{{.ID}}" class="for-latitude" title="the latitude clause it falls under">
+      <option value="">which clause?</option>
+      {{range $v.Latitude}}<option{{if eq . $t.Latitude}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <input name="commit.{{.ID}}" class="for-canon_fix" placeholder="canon commit" value="{{$t.Commit}}" size="12">
+    {{if $t.By}}<input type="hidden" name="by.{{.ID}}" value="{{$t.By}}">{{end}}
+    {{if $t.ProposedBy}}<input type="hidden" name="proposed_by.{{.ID}}" value="{{$t.ProposedBy}}"><span class="dim small">proposed by {{$t.ProposedBy}}</span>{{end}}
+  </div>
+</div>
+{{end}}
+<button>Save triage</button>
+</form>
+{{else}}<p class="empty">The writer declared no inventions.</p>{{end}}
+
+{{with $v.Polish}}
+<h2>Polish</h2>
+<p class="dim">{{.Register}} register · {{.Words}} words · {{.DialogueParagraphs}} dialogue paragraphs{{if not .ModelMarks}} · figurative tics not marked (no polish role){{end}}</p>
+<table><thead><tr><th>Tic</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Budget</th></tr></thead>
+<tbody>{{$pol := .}}{{range tics}}{{if or (index $pol.Counts .) (budget $pol.Budget .)}}<tr class="{{if has $pol.Over .}}over{{end}}"><td>{{.}}</td><td class="num">{{index $pol.Counts .}}</td><td class="num">{{rate $pol.Rates .}}</td><td class="num">{{budget $pol.Budget .}}</td></tr>{{end}}{{end}}</tbody></table>
+{{end}}
+{{range $d.Marks}}<div class="item mark small" id="{{.ID}}"><span class="badge">{{.Mark.Tic}}</span> {{.Mark.Passage}}</div>{{end}}
+</section>
+</div>
+{{end}}
+
+<details><summary>What the writer was sent</summary><pre class="packet">{{$v.Message}}</pre></details>
+{{range $i, $a := $v.Attempts}}<details><summary>Raw answer, attempt {{inc $i}}</summary><pre class="packet">{{$a}}</pre></details>{{end}}
+{{end}}

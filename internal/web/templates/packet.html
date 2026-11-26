@@ -1,0 +1,19 @@
+{{define "content"}}
+{{$v := .Data}}
+<div class="head"><h1>Packet for <code>{{$v.Scene.ID}}</code> {{$v.Scene.Title}}</h1>{{template "revswitch" .}}</div>
+<p class="dim">Compiled from {{short $v.Rev}} for viewing; nothing is cached. This is what a writer would be given, before the continuity tail and the writer prompt.</p>
+{{if $v.LintErrors}}<p class="problem">The canon has {{$v.LintErrors}} lint errors, so compile would refuse it.</p>{{end}}
+{{if $v.Error}}<p class="problem">{{$v.Error}}</p>{{end}}
+<div class="columns wide-left">
+<section><pre class="packet">{{$v.Text}}</pre></section>
+<section>
+<h2>Size</h2>
+<p><strong>{{$v.Tokens}}</strong> tokens{{if $v.Budget}} of a {{$v.Budget}} budget{{end}}.</p>
+<table><tbody>{{range $v.Parts}}<tr><td>{{.Name}}</td><td class="num">{{.Tokens}}</td></tr>{{end}}</tbody></table>
+<h2>State from</h2>
+<p>{{if $v.StateFrom}}{{join $v.StateFrom ", "}}{{else}}<span class="dim">starting state only</span>{{end}}</p>
+<h2>Inputs</h2>
+<ul class="plain small">{{range $v.Inputs}}<li><code>{{.ID}}</code> <span class="dim">{{.Path}}</span></li>{{end}}</ul>
+</section>
+</div>
+{{end}}

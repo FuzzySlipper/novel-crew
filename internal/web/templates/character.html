@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$p := .}}{{$v := .Data}}
+<div class="head"><h1>{{$v.Character.Title}} <code class="dim">{{$v.Character.ID}}</code></h1>{{template "revswitch" .}}</div>
+<p class="dim">Every event on the timeline that {{$v.Character.Title}} is at or is changed by, in story order. Pick one to see their state at its start.</p>
+<div class="columns wide-left">
+<section>
+<h2>History</h2>
+{{$period := ""}}
+<ol class="history">
+{{range $v.History}}
+{{if ne .Period $period}}{{$period = .Period}}<li class="period">{{.Period}}</li>{{end}}
+<li class="{{if eq .Event $v.At}}selected{{end}}">
+  <div><a href="?rev={{$p.Rev}}&at={{.Event}}"><code>{{.Event}}</code> {{.Title}}</a>
+  <span class="dim">{{.Place}}{{if .Time}} · {{.Time}}{{end}}</span>
+  {{if .Present}}<span class="tag">present</span>{{end}}
+  {{if .ShownBy}}<span class="tag">read in {{join .ShownBy ", "}}</span>{{else}}<span class="tag offstage">offstage</span>{{end}}</div>
+  {{if .Changes}}<ul class="changes">{{range .Changes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</li>
+{{else}}<li class="dim">Nothing on the timeline involves them yet.</li>{{end}}
+</ol>
+</section>
+<section>
+<h2>State</h2>
+{{with $v.State}}
+<p class="dim">At the start of <code>{{.At}}</code>{{if ne .Event .At}} (event <code>{{.Event}}</code>){{end}}: {{.TimelineIndex}} of {{.TimelineLength}} on the timeline{{if .Period}}, {{.Period}}{{end}}{{with .Position}}; {{.}} in reading order{{end}}.</p>
+{{if .LintErrors}}<p class="problem">The canon has {{.LintErrors}} lint errors, so this may be wrong.</p>{{end}}
+{{if .DiedIn}}<p class="problem">Dead since {{.DiedIn}}.</p>{{end}}
+<dl class="state">
+  <dt>At</dt><dd>{{with .Place}}{{.Says}} <code class="dim">{{.ID}}</code> <span class="since">since {{.Since}}</span>{{else}}–{{end}}</dd>
+  <dt>Knows</dt><dd>{{range .Knows}}<div>{{.Says}} <code class="dim">{{.ID}}</code> <span class="since">since {{.Since}}</span></div>{{else}}–{{end}}</dd>
+  <dt>Believes</dt><dd>{{range .Believes}}<div>{{.Says}} <code class="dim">{{.ID}}</code> <span class="since">since {{.Since}}</span></div>{{else}}–{{end}}</dd>
+  <dt>Carries</dt><dd>{{range .Carries}}<div>{{.Says}} <code class="dim">{{.ID}}</code> <span class="since">since {{.Since}}</span></div>{{else}}–{{end}}</dd>
+  <dt>Injuries</dt><dd>{{range .Injuries}}<div>{{.Says}} <code class="dim">{{.ID}}</code> <span class="since">since {{.Since}}</span></div>{{else}}–{{end}}</dd>
+  <dt>Towards others</dt><dd>{{range .Relationships}}<div>{{.ID}}: {{.Says}} <span class="since">since {{.Since}}</span></div>{{else}}–{{end}}</dd>
+  <dt>Wants</dt><dd>{{with .Wants}}{{.Says}} <span class="since">since {{.Since}}</span>{{else}}–{{end}}</dd>
+  <dt>Feels</dt><dd>{{with .Feels}}{{.Says}} <span class="since">since {{.Since}}</span>{{else}}–{{end}}</dd>
+</dl>
+{{else}}<p class="empty">Pick an event in the history.</p>{{end}}
+</section>
+</div>
+{{end}}

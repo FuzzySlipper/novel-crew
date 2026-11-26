@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · novelist</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a href="/" class="brand">novelist</a>
+  <nav class="crumbs">{{range .Crumbs}}<span class="sep">/</span>{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}{{end}}</nav>
+</header>
+<main>
+{{template "content" .}}
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
+{{define "revswitch"}}
+<div class="revswitch">Canon:
+  <a href="?rev=worktree"{{if eq .Rev "worktree"}} class="on"{{end}}>working tree</a>
+  <a href="?rev=HEAD"{{if eq .Rev "HEAD"}} class="on"{{end}}>HEAD</a>
+  {{if and (ne .Rev "worktree") (ne .Rev "HEAD")}}<span class="on">{{short .Rev}}</span>{{end}}
+</div>
+{{end}}

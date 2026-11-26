@@ -6,7 +6,7 @@ before the first milestone: the typed form of `changes`, the split between
 story time (the timeline of events) and reading order (the outline), the
 split between the compiled packet and the continuity tail, the writer's
 output, invention triage, findings, and `run.yml`. `novelist lint`,
-`novelist new`, `state`, `compile`, `run`, `write`, `check` and `report` are built.
+`novelist new`, `state`, `compile`, `run`, `write`, `check`, `report` and `serve` are built.
 
 ## What it is
 
@@ -797,6 +797,7 @@ One Go command, `novelist`:
 
 ```
 novelist new     BOOK --canon DIR --store DIR [--title TITLE]   make a book: canon repository, store, config entry
+novelist serve   [--listen ADDR]                      web pages for canon, runs and triage
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
 novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
 novelist check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE]   run checkers
@@ -814,6 +815,33 @@ comma-separated list of scene IDs and inclusive ranges in reading order
 (`s01,s03..s07`). `state --at` takes a scene or an event and gives the
 state at its start (for a scene, the start of the earliest event it shows),
 with the event that set each value.
+
+### novelist serve
+
+`novelist serve [--listen ADDR]` serves web pages over the same service the
+command uses, so whatever the command can show, a browser on another machine
+can too. It listens on `0.0.0.0:7480` by default, every interface, because
+Patch works across machines; it prints the addresses it can be reached at,
+and reads the configuration again on every request, so a book made with
+`novelist new` appears without a restart. The pages are server-rendered
+HTML, CSS and a little script, all inside the binary, with nothing fetched
+from the internet. They have no login: anyone who can reach the port can read
+the books' canon and runs and save triage, so it belongs on a trusted
+network. A form posted from another site is refused.
+
+| Page | Shows |
+| --- | --- |
+| Books | The configured books, their canon and store, and how many runs each has. |
+| Book | Lint findings; reading order (the outline) beside story order (the timeline), with each event's scenes or "offstage"; characters, places and runs. The working tree by default, or `HEAD` or any commit. |
+| Character | Every event on the timeline the character is at or is changed by, in story order, with the changes as sentences; their derived state at the start of any of them. |
+| Packet | A scene's packet compiled from the chosen revision, working tree included, without caching it; its size against the budget by part, the events its state came from, and its inputs. |
+| Run | The report: scenes, findings by checker, polish rates against budgets, triage problems, cost by role; and a comparison with another run. |
+| Run scene | The prose with every finding, invention and polish mark highlighted where its passage is; the findings, the inventions with a triage form, the polish counts, what the writer was sent, and its raw answers. |
+| Compare | One scene's prose from two runs side by side, for bake-offs. |
+
+Triage saved from the pages is the same `triage/<scene>.yml` a person would
+write; a verdict cleared in the form leaves the invention untriaged. The
+pages do not start runs or checks, which cost money and take minutes.
 
 ### Configuration
 

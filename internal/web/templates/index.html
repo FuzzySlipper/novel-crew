@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Books</h1>
+{{if not .Data}}
+<p class="empty">No books are configured. Make one with <code>novelist new BOOK --canon DIR --store DIR</code>.</p>
+{{else}}
+<table>
+<thead><tr><th>Book</th><th>Canon</th><th>Store</th><th class="num">Runs</th></tr></thead>
+<tbody>
+{{range .Data}}<tr><td><a href="/b/{{.Name}}">{{.Name}}</a></td><td class="path">{{.Canon}}</td><td class="path">{{if .Store}}{{.Store}}{{else}}<span class="dim">none</span>{{end}}</td><td class="num">{{.Runs}}</td></tr>
+{{end}}
+</tbody>
+</table>
+{{end}}
+{{end}}

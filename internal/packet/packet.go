@@ -290,6 +290,12 @@ func (c *compiler) item(id string) string {
 	return id
 }
 
+// Describe renders one change as a sentence, as packets do.
+func Describe(b *canon.Book, ch canon.Change) string {
+	c := &compiler{b: b, inputs: map[string]*canon.Page{}}
+	return c.change(ch)
+}
+
 // change renders one change as a sentence the writer must make happen.
 func (c *compiler) change(ch canon.Change) string {
 	who := c.names(ch.Who)

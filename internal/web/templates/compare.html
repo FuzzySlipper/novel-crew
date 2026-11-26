@@ -1,0 +1,22 @@
+{{define "content"}}
+{{$p := .}}{{$d := .Data}}
+<h1>Compare <code>{{$d.Scene}}</code></h1>
+<form method="get" class="inline">
+  <label>Run <select name="a"><option value="">—</option>{{range $d.Runs}}<option value="{{.ID}}"{{if eq .ID $d.AID}} selected{{end}}>{{.ID}} · {{.Writer}}</option>{{end}}</select></label>
+  <label>against <select name="b"><option value="">—</option>{{range $d.Runs}}<option value="{{.ID}}"{{if eq .ID $d.BID}} selected{{end}}>{{.ID}} · {{.Writer}}</option>{{end}}</select></label>
+  <button>Show</button>
+</form>
+<div class="columns">
+{{with $d.A}}{{template "side" (pair $p .)}}{{else}}<section class="empty">Pick a run.</section>{{end}}
+{{with $d.B}}{{template "side" (pair $p .)}}{{else}}<section class="empty">Pick a run.</section>{{end}}
+</div>
+{{end}}
+{{define "side"}}{{$p := .P}}{{$s := .S}}{{$v := $s.View}}
+<section>
+<h2><a href="/b/{{$p.Book}}/run/{{$v.Run}}/scene/{{$v.Scene.ID}}">{{$v.Run}}</a> <span class="dim">{{$v.Writer}}</span></h2>
+{{if $v.Written}}
+<p class="dim">{{words $v.Prose}} words · {{len $v.Inventions}} inventions · {{len $v.Findings}} findings</p>
+<div class="prose">{{$s.Prose}}</div>
+{{else}}<p class="empty">Not written in this run.</p>{{end}}
+</section>
+{{end}}

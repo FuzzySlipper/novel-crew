@@ -79,7 +79,7 @@ type compiled struct {
 }
 
 func (s *Service) storeOf(bookName string) (config.Book, error) {
-	book, err := s.cfg.Book(bookName)
+	book, err := s.book(bookName)
 	if err != nil {
 		return config.Book{}, err
 	}

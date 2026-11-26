@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -57,6 +58,8 @@ type Runs interface {
 	AppendRun(id, rel string, data []byte) error
 	// RunPath is a run file's location, for people.
 	RunPath(id, rel string) string
+	// ListRuns returns the run IDs, oldest first.
+	ListRuns() ([]string, error)
 }
 
 // Store is a book's whole store.
@@ -162,6 +165,34 @@ func (d Dir) CreateRun(date string, runYML func(id string) []byte) (string, erro
 		}
 		return id, d.WriteRun(id, "run.yml", runYML(id))
 	}
+}
+
+// ListRuns returns the run IDs, oldest first: by date, then number.
+func (d Dir) ListRuns() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(d.Root, "runs"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.IsDir() && runID.MatchString(e.Name()) {
+			ids = append(ids, e.Name())
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		di, ni, _ := strings.Cut(ids[i], "-")
+		dj, nj, _ := strings.Cut(ids[j], "-")
+		if di != dj {
+			return di < dj
+		}
+		a, _ := strconv.Atoi(ni)
+		b, _ := strconv.Atoi(nj)
+		return a < b
+	})
+	return ids, nil
 }
 
 // ReadRun reads a run file.

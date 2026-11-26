@@ -8,8 +8,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"novel-crew/internal/bookstore"
@@ -17,10 +22,13 @@ import (
 	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
 	"novel-crew/internal/service"
+	"novel-crew/internal/web"
 )
 
 const usage = `usage: novelist COMMAND ...
 
+  serve   [--listen ADDR]
+          web pages for canon, runs and triage (default 0.0.0.0:7480, the LAN)
   new     BOOK --canon DIR --store DIR [--title TITLE] [--format text|json]
           make a book: a committed canon repository, a store, and its entry
           in the configuration
@@ -63,7 +71,9 @@ const (
 var planned = map[string]bool{"trim": true, "route": true}
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], env{
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], env{
 		getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, readFile: os.ReadFile,
 		deps: service.Deps{Canon: service.GitCanon, Books: service.DirBookStore, Runners: service.HarnessRunners, Clock: time.Now},
 	}))
@@ -88,6 +98,8 @@ func run(ctx context.Context, args []string, e env) int {
 	switch cmd := args[0]; {
 	case cmd == "new":
 		return e.newBook(ctx, args[1:])
+	case cmd == "serve":
+		return e.serve(ctx, args[1:])
 	case cmd == "lint":
 		return e.lint(ctx, args[1:])
 	case cmd == "state":
@@ -167,6 +179,99 @@ func (e env) service() (*service.Service, int) {
 	return service.New(cfg, e.deps), exitOK
 }
 
+// DefaultListen is where novelist serve listens: every interface, so the
+// pages can be reached from other machines on the network.
+const DefaultListen = "0.0.0.0:7480"
+
+// loadConfig reads the configuration, or gives an empty one when the file
+// does not exist yet.
+func (e env) loadConfig() (config.Config, string, error) {
+	path, err := config.Path(e.getenv)
+	if err != nil {
+		return config.Config{}, "", err
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return config.Config{}, path, nil
+	}
+	cfg, err := config.Load(path)
+	return cfg, path, err
+}
+
+func (e env) serve(ctx context.Context, args []string) int {
+	fs := e.flagSet("serve")
+	listen := fs.String("listen", DefaultListen, "address to listen on")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 0 {
+		fmt.Fprintln(e.stderr, "novelist serve: takes no arguments; books come from the configuration")
+		return exitUsage
+	}
+	if _, path, err := e.loadConfig(); err != nil {
+		fmt.Fprintln(e.stderr, "novelist:", err)
+		return exitRead
+	} else {
+		fmt.Fprintf(e.stdout, "books from %s (read again on every request)\n", path)
+	}
+	srv, err := web.New(func() (*service.Service, error) {
+		cfg, _, err := e.loadConfig()
+		if err != nil {
+			return nil, err
+		}
+		return service.New(cfg, e.deps), nil
+	}, log.New(e.stderr, "novelist serve: ", log.LstdFlags))
+	if err != nil {
+		fmt.Fprintln(e.stderr, "novelist serve:", err)
+		return exitRead
+	}
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Fprintln(e.stderr, "novelist serve:", err)
+		return exitUsage
+	}
+	for _, u := range urls(ln.Addr()) {
+		fmt.Fprintf(e.stdout, "serving on %s\n", u)
+	}
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- hs.Serve(ln) }()
+	select {
+	case err := <-done:
+		fmt.Fprintln(e.stderr, "novelist serve:", err)
+		return exitRead
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = hs.Shutdown(shutdown)
+	fmt.Fprintln(e.stdout, "stopped")
+	return exitOK
+}
+
+// urls lists the addresses a listener can be reached at: each IPv4 address
+// of this machine when it listens on all of them.
+func urls(addr net.Addr) []string {
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return []string{"http://" + addr.String() + "/"}
+	}
+	if !tcp.IP.IsUnspecified() {
+		return []string{fmt.Sprintf("http://%s/", tcp.String())}
+	}
+	var out []string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil {
+			out = append(out, fmt.Sprintf("http://%s:%d/", ipn.IP, tcp.Port))
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, fmt.Sprintf("http://localhost:%d/", tcp.Port))
+	}
+	return out
+}
+
 func (e env) newBook(ctx context.Context, args []string) int {
 	fs := e.flagSet("new")
 	canonDir := fs.String("canon", "", "directory for the new canon repository (missing or empty)")
@@ -185,17 +290,10 @@ func (e env) newBook(ctx context.Context, args []string) int {
 		fmt.Fprintf(e.stderr, "novelist new: --format must be text or json, not %q\n", *format)
 		return exitUsage
 	}
-	path, err := config.Path(e.getenv)
+	cfg, path, err := e.loadConfig()
 	if err != nil {
 		fmt.Fprintln(e.stderr, "novelist:", err)
 		return exitRead
-	}
-	cfg := config.Config{}
-	if _, err := os.Stat(path); err == nil {
-		if cfg, err = config.Load(path); err != nil {
-			fmt.Fprintln(e.stderr, "novelist:", err)
-			return exitRead
-		}
 	}
 	res, err := service.New(cfg, e.deps).NewBook(ctx, path, positional[0], *title, *canonDir, *storeDir)
 	if err != nil {
