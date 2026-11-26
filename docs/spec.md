@@ -72,19 +72,19 @@ holding each page's versions and `trails/` holding the reasons. Being a
 den-wiki-format repository means den-wiki's tooling can serve it, lint it and
 search it.
 
-**Decision needed (Patch):** where that repository is.
+**Each book has its own canon repository, in den-wiki's format** (Patch,
+2026-11-26). The shared research wiki's librarian is allowed to merge, rename
+and delete pages and to promote what it curates. That is right for research
+and wrong for canon, where a merge silently changes the book, and fictional
+facts would turn up in research searches. A repository per book keeps
+den-wiki's format and tools but has its own writers and no librarian. Like
+runs, it lives outside this repository; `books.yml` names it.
 
-- **(a) One content repository per book, in den-wiki's format (recommended).**
-  The shared research wiki's librarian is allowed to merge, rename and delete
-  pages and to promote what it curates. That is right for research and wrong
-  for canon, where a merge silently changes the book. Fictional facts would
-  also turn up in research searches. A repository per book keeps den-wiki's
-  format and tools but has its own writers and no librarian.
-- **(b) A namespace inside den-wiki** (`wiki/novel-<book>/…`), excluded from
-  librarian curation. Simpler to start, but needs a den-wiki change and keeps
-  fiction beside research.
+The rejected alternative was a namespace inside den-wiki
+(`wiki/novel-<book>/…`) excluded from librarian curation: simpler to start,
+but it needed a den-wiki change and kept fiction beside research.
 
-Either way, a packet pins the canon repository's commit, so a run can always
+A packet pins the canon repository's commit, so a run can always
 be traced to the exact canon it was built from.
 
 ### Page types
@@ -960,7 +960,7 @@ second, crew integration only once the method holds.
 | 2. Compile | Deterministic packets in the book store's packet cache, which refuses to replace a packet with different bytes; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden packets for the fixture; `novelist compile`. Lint gained the checks compile relies on (voice notes, the style page's register sections, broken links). | A store location per book in the configuration (`store:`). | Done, 2026-11-26. |
 | 3. Models and write | The runner interface (`claude -p`, `codex exec`, scripted fakes), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist run` and `novelist write`. Smoke-tested on the fixture with `claude` and `haiku`: about half a cent a scene. | The cheap writer model to calibrate with (anything `claude` or `codex` can run). | Done, 2026-11-26. |
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
-| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The canon location decision (a or b), and the novella canon itself, written with planner sessions. | Next. |
+| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository. | Next. |
 
 The novella canon is the longest task and depends only on phase 1, so it can
 be written alongside phases 2 to 4: `novelist lint --worktree` keeps it
@@ -968,7 +968,6 @@ honest while it is drafted.
 
 ## Open questions
 
-- Where canon lives: option (a) or (b) above.
 - Which reference novel or novels set the polish targets.
 - Which model does the gold run. For cheap runs Patch named `haiku` and
   `sonnet` through `claude`; for trying other harnesses, codex's newest
