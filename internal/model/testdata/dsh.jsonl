@@ -1,0 +1,8 @@
+{"type":"session","sessionId":"session-b649b759-e126-4aa4-a856-e78182de4d97","cwd":"/tmp/novelist-call-123456"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"thinking","text":"The user wants me to reply with exactly: `<prose>Hi.</prose><inventions>[]</inventions>`\n\nNo tool calls needed. Just output exactly that."}
+{"type":"text","text":"<prose>Hi.</prose><inventions>[]</inventions>"}
+{"type":"status","phase":"step_end","turn":1,"step":1,"usage":{"inputTokens":441,"outputTokens":55,"cacheReadTokens":0,"cacheWriteTokens":0,"totalTokens":496}}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"completed"}}
+{"type":"final","sessionId":"session-b649b759-e126-4aa4-a856-e78182de4d97","reason":{"kind":"completed"},"text":"<prose>Hi.</prose><inventions>[]</inventions>"}

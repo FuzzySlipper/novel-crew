@@ -15,7 +15,7 @@ import (
 )
 
 // Runners a role may name.
-var Runners = map[string]bool{"claude": true, "codex": true}
+var Runners = map[string]bool{"claude": true, "codex": true, "agy": true, "dsh": true}
 
 // DefaultTailWords is the continuity tail's length when a config gives none.
 const DefaultTailWords = 400

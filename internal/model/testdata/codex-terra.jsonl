@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a21804-e8cf-7b21-91c0-ad0f929d1f13"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  user (/home/agent/.codex/config.toml): `approval_mode` is ignored."}}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  user (/home/agent/.codex/config.toml): `approval_mode` is ignored."}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"<prose>Hi.</prose><inventions>[]</inventions>"}}
+{"type":"turn.completed","usage":{"input_tokens":20943,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":20,"reasoning_output_tokens":0}}

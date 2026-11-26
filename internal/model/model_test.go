@@ -126,3 +126,16 @@ func TestScript(t *testing.T) {
 		t.Errorf("requests = %+v", s.Requests)
 	}
 }
+
+// Codex prints configuration warnings as error items before the turn; they
+// are not failures.
+func TestCodexIgnoresWarningItems(t *testing.T) {
+	var cmd Cmd
+	resp, err := Codex{Exec: fakeExec(t, "codex-terra.jsonl", &cmd)}.Run(context.Background(), Request{Model: "gpt-6.1-terra"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Text != "<prose>Hi.</prose><inventions>[]</inventions>" || resp.Usage.InputTokens != 20943 || resp.Usage.OutputTokens != 20 {
+		t.Errorf("resp = %+v", resp)
+	}
+}

@@ -906,7 +906,28 @@ lint checks everything else about the repository.
     and message together on stdin. Settings: `reasoning_effort`, and
     `price_in`, `price_cached_in` and `price_out` (dollars per million
     tokens), because codex reports tokens but not cost. Codex adds about
-    20,000 tokens of its own context to every call.
+    20,000 tokens of its own context to every call. Its newest models are
+    named by slug, such as `gpt-6.1-terra`.
+  - `agy` runs Antigravity's `agy -p` with stream-json input and output and
+    its terminal sandbox on, without permission bypass. agy has no system
+    prompt flag and its built-in tools cannot be switched off, so the prompt
+    and message go together as one message on stdin, and agy adds about
+    11,500 tokens of its own context to every call. Models are named with or
+    without an effort suffix (`gemini-4-hydrogen-low`, or
+    `gemini-4-hydrogen` with the `effort` setting). Settings: `effort`, and
+    `price_in`, `price_cached_in` and `price_out`, since agy reports tokens
+    but not cost.
+  - `dsh` runs `dsh --profile headless --json`, read-only and never asking
+    for approval, with the message on stdin. dsh has no model or system
+    prompt flags, so each call gets a profile patch that sets the model,
+    makes the role's prompt the whole system prompt, and switches off every
+    tool, workspace instructions and session persistence; it also switches
+    dsh's local credentials store back on, which the headless profile turns
+    off, so the DeepSeek key saved through `dsh web` is found. A system prompt
+    containing a `{{name}}` group is refused, since dsh reads it as a template
+    variable. Models are DeepSeek's (`deepseek-flash`). Settings: `provider`
+    (default `deepseek-official`), `reasoning_effort`, and the three price
+    settings, since dsh reports tokens but not cost.
   An unknown setting is an error. A provider API runner can come later.
 - **Mechanical before model.** Anything code can decide (lint, derived state,
   length, counts) is code. Models are used only for judgement.

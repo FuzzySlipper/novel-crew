@@ -1,6 +1,6 @@
 // Package model runs a model for one role (writer, checker, trimmer) behind
-// one interface. The first runners call coding harnesses headlessly
-// (claude -p, codex exec) and record tokens and, where known, cost.
+// one interface. The runners call coding harnesses headlessly (claude -p,
+// codex exec, agy -p, dsh headless) and record tokens and, where known, cost.
 package model
 
 import (
@@ -209,7 +209,7 @@ type Codex struct {
 
 // Run makes one call.
 func (c Codex) Run(ctx context.Context, req Request) (Response, error) {
-	if err := checkSettings("codex", req.Settings, "reasoning_effort", "price_in", "price_cached_in", "price_out"); err != nil {
+	if err := checkSettings("codex", req.Settings, append([]string{"reasoning_effort"}, priceSettings...)...); err != nil {
 		return Response{}, err
 	}
 	name := c.Command
@@ -237,7 +237,7 @@ func (c Codex) Run(ctx context.Context, req Request) (Response, error) {
 	resp, err := parseCodex(out)
 	resp.Usage.Model = req.Model
 	if err == nil {
-		resp.Usage.CostUSD, err = codexCost(resp.Usage, req.Settings)
+		resp.Usage.CostUSD, err = priceCost("codex", resp.Usage, req.Settings)
 	}
 	return resp, err
 }
@@ -297,21 +297,26 @@ func parseCodex(out []byte) (Response, error) {
 	return resp, nil
 }
 
-// codexCost prices a call from the price settings, or returns nil when they
-// are not set. Codex counts cached tokens inside input tokens.
-func codexCost(u Usage, settings map[string]string) (*float64, error) {
+// priceSettings are the settings priceCost reads.
+var priceSettings = []string{"price_in", "price_cached_in", "price_out"}
+
+// priceCost prices a call from the price settings (US dollars per million
+// tokens), or returns nil when they are not set, for runners whose harness
+// reports tokens but not cost. Input tokens not read from a cache are priced
+// at price_in, cache reads at price_cached_in (default price_in).
+func priceCost(runner string, u Usage, settings map[string]string) (*float64, error) {
 	priceIn, okIn := settings["price_in"]
 	priceOut, okOut := settings["price_out"]
 	if !okIn && !okOut {
 		return nil, nil
 	}
 	if !okIn || !okOut {
-		return nil, errors.New("codex runner: set both price_in and price_out, or neither")
+		return nil, fmt.Errorf("%s runner: set both price_in and price_out, or neither", runner)
 	}
 	parse := func(name, v string) (float64, error) {
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || f < 0 {
-			return 0, fmt.Errorf("codex runner: %s must be a price per million tokens, not %q", name, v)
+			return 0, fmt.Errorf("%s runner: %s must be a price per million tokens, not %q", runner, name, v)
 		}
 		return f, nil
 	}

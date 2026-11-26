@@ -33,13 +33,17 @@ func DirBookStore(book config.Book) bookstore.Store { return bookstore.Dir{Root:
 // RunnerFactory returns the model runner a role names.
 type RunnerFactory func(name string) (model.Runner, error)
 
-// HarnessRunners runs claude and codex as processes.
+// HarnessRunners runs claude, codex, agy and dsh as processes.
 func HarnessRunners(name string) (model.Runner, error) {
 	switch name {
 	case "claude":
 		return model.Claude{Exec: model.SystemExec}, nil
 	case "codex":
 		return model.Codex{Exec: model.SystemExec}, nil
+	case "agy":
+		return model.Agy{Exec: model.SystemExec}, nil
+	case "dsh":
+		return model.Dsh{Exec: model.SystemExec}, nil
 	}
 	return nil, &UsageError{fmt.Sprintf("no runner named %q", name)}
 }
