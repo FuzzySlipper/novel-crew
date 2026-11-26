@@ -1,7 +1,12 @@
 # novel-crew: specification
 
 Status: draft, 2026-11-20. Written from Patch's direction in a crew-services
-design conversation; nothing here is built yet.
+design conversation. Amended 2026-11-26 to fix what code has to decide
+before the first milestone: the typed form of `changes`, the split between
+story time (the timeline of events) and reading order (the outline), the
+split between the compiled packet and the continuity tail, the writer's
+output, invention triage, findings, and `run.yml`. `novelist lint` and
+`novelist state` are built.
 
 ## What it is
 
@@ -31,6 +36,10 @@ epic fantasy or adventure series, not experimental fiction.
    [Controlling polish](#controlling-polish)).
 5. **Every run can be reproduced.** A run names the canon revision it was
    built from, and its packets, prompts and model settings are kept.
+6. **Story time is the final say.** The timeline of events is the raw
+   footage: what happened, in the order it happened. How the prose
+   interleaves periods, threads and flashbacks is a separate, presentational
+   decision, and can never change what is true in the story.
 
 ### Not in scope
 
@@ -44,7 +53,9 @@ crew board.
 | --- | --- |
 | **book** | One work: a novella, a novel, or one volume of a series. |
 | **canon** | The solved book: every page describing the world, the characters and the scenes. The source of truth. |
-| **scene spec** | One scene's canon page: its order, beats, who is present, what changes. |
+| **event** | One continuous stretch of story-time action: where, who, when, and what it changes. |
+| **timeline** | Every event in story order. The raw footage, and the final say on what is true when. |
+| **scene spec** | One scene's canon page: its place in reading order, the event it shows, its beats. |
 | **packet** | Everything a writer needs for one scene, compiled from canon at a pinned revision. The build output. |
 | **run** | One pass of the pipeline over some or all scenes, with one model configuration. |
 | **invention** | Something the writer had to make up because canon did not say. Each one is a defect in canon. |
@@ -84,9 +95,138 @@ be traced to the exact canon it was built from.
 | `character` | Who someone is: background, wants, fears, voice, speech habits, physical description, relationships. Their **starting** state only (see below). |
 | `place` | One location as it appears on the page: layout, light, sound and smell, what a viewpoint character notices first. |
 | `arc` | One plot line or character arc across scenes: its purpose, its turns, and the scenes that carry each turn. |
-| `scene` | One scene spec (next section). |
+| `event` | Something that happens in story time that no scene defines as its own: an offstage event, or one several scenes show (see [Events](#events)). |
+| `scene` | One scene spec (see [Scene spec](#scene-spec)). |
 | `style` | The book's voice: point of view and tense, register definitions and budgets, the list of tics to avoid, and example passages. |
-| `outline` | The book's order: parts, then chapters, then scenes, by ID. |
+| `timeline` | Story time: every event in the order it happens, grouped into periods. The final say on order (see [The timeline](#the-timeline)). |
+| `outline` | Reading order: parts, then chapters, then scenes. Presentation only (see [The outline](#the-outline)). |
+
+### IDs and references
+
+Every canon page carries den-wiki's required frontmatter (`type`, `title`,
+`tags`, `curation`, `updated`), with `type` one of the page types above,
+listed in the book's `taxonomy.yml`. novel-crew adds its own keys beside
+them, which den-wiki allows.
+
+Every canon page also has an `id`: a lowercase slug, unique within the book,
+that stays the same when the file is renamed or moved. Facts, items and
+injuries (see [State](#state)) take IDs from the same space, and `start` is
+reserved. No ID is ever reused, even after what it named is cut. Frontmatter
+refers to pages, facts and items by ID, never by path, so a reference
+survives a rename; wherever this spec says a field holds a page, it holds
+that page's `id`. The body of a page links with ordinary Markdown inline
+links, as den-wiki requires.
+
+### Story time and reading order
+
+A book has two orders, and they are kept apart.
+
+- **Story time** is the timeline: every event in the order it happens in the
+  book's world. It is the raw footage, and the final say. Everything
+  structural is derived over it and nothing else: what characters know,
+  believe, carry, want and feel, where they are, their injuries,
+  relationships and deaths. Each period on it resolves by the same rules as
+  the rest, so a story told across several eras is one coherent history.
+- **Reading order** is the outline: the order the reader meets scenes, and
+  the order a run writes them in. It is presentation. Interleaving periods,
+  opening on a flashback or cutting between threads are decisions about
+  reading order, and reordering the outline never changes what is true at
+  any point in the story.
+
+The two meet only in the packet. A scene's packet carries state as of its
+event on the timeline, and the continuity tail from the scene before it in
+reading order.
+
+### Events
+
+An event is one continuous stretch of story-time action: where it happens,
+who is there, when, and what it changes. Most scenes show exactly one event,
+their own: a scene without `shows` defines an event with the scene's own ID,
+from the scene's `place`, `present`, `time` and `changes`.
+
+An `event` page declares an event no scene owns, with the same four fields
+(and `facts` and `items`, like a scene). It is for:
+
+- an **offstage** event, which happens but is never shown, such as a fire
+  between chapters. Its changes take effect at its place on the timeline like
+  any other's;
+- an event **shown more than once**, or by a scene that shows several.
+
+A scene with `shows: [EVENT, …]` dramatises those events instead of defining
+its own, so it has no `place`, `present`, `time` or `changes` of its own. Two
+scenes may show the same event, for example one confrontation seen again
+later from a second point of view; its changes apply once, on the timeline.
+A scene that shows several events is a montage. `shows` may name an event
+page or a scene that defines its own event.
+
+### The timeline
+
+A book has exactly one `timeline` page. Its frontmatter lists every event in
+story order, grouped into periods:
+
+```yaml
+periods:
+  - title: Nine years before
+    events: [s04]
+  - title: The audit
+    events: [s01, s02, bond-store-fire, s03, s05]
+```
+
+A book with one period may list `events:` at the top instead. Entries are
+events: `event` pages, and scenes that define their own event. Each event
+appears once. An event not on the timeline does not happen: lint warns, and
+it changes nothing. Cutting a scene from the outline does not remove its
+event, which still happens, offstage; to remove it from the story, take it
+off the timeline.
+
+Story time is a total order. Parallel threads are interleaved on the timeline
+once, by the author, and the interleaving matters only where a character
+crosses between threads.
+
+### Flashbacks and recall
+
+A flashback is a scene whose event sits earlier on the timeline than its
+neighbours in reading order. It needs no special field: its packet carries
+state as of its own event, so a character in a flashback knows only what
+they knew then.
+
+A memory inside a scene set in its own present is a `recalls: [EVENT, …]` on
+that scene. The scene stays at its own point in story time, and the recalled
+event is material its point-of-view character draws on. Lint checks that
+each recalled event comes before the scene on the timeline, and that the
+point-of-view character was present at it or, by the end of the scene's own
+events, knows a fact that the recalled event's changes taught someone. A
+character recalls only what they saw or were told.
+
+### Reader knowledge (planned)
+
+Reading order has its own knowledge: what the reader has been shown so far.
+A scene's `reveals: [FACT, …]` will record when the reader learns a fact, so
+a packet can tell the writer what must not slip yet, and the gap between
+what characters know and what the reader knows (dramatic irony, a mystery's
+withheld answer) is explicit and checkable. It is not part of the first
+milestone.
+
+### The outline
+
+A book has exactly one `outline` page. Its frontmatter lists parts, each with
+chapters, each with its scenes in reading order:
+
+```yaml
+parts:
+  - title: Part One
+    chapters:
+      - title: Landfall
+        scenes: [s01, s02]
+      - title: The Strongroom
+        scenes: [s03, s04, s05, s06]
+```
+
+A book without parts lists `chapters:` at the top instead. Chapters are
+numbered from 1 across the whole book, and scenes from 1 within their
+chapter. A scene page not in the outline is not part of the book as read:
+lint warns, and no packet is built for it. Its event, if it defines one,
+still happens on the timeline.
 
 ### Scene spec
 
@@ -94,33 +234,142 @@ Each `scene` page's frontmatter carries:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Stable scene ID. Never reused, even when the scene is cut. |
-| `chapter`, `seq` | Position, as given by the `outline` page. |
-| `pov` | The viewpoint character, as a page link. |
-| `place`, `time` | Page link and in-story time. |
-| `present` | The characters present, as page links. |
-| `depends_on` | Scenes that must come before this one in canon, as distinct from page order (flashbacks, parallel threads). |
+| `id` | Stable scene ID. Never reused, even when the scene is cut. Also the ID of the scene's own event. |
+| `chapter`, `seq` | Position in reading order, as given by the `outline` page. |
+| `pov` | The viewpoint character. Must be present at the scene's event, or at one of the events it shows. |
+| `place`, `time` | Of the scene's own event: the `place` page, and in-story time as free text (not checked by code yet). |
+| `present` | Of the scene's own event: the characters present. |
+| `changes` | Of the scene's own event: the state changes it causes, in the typed form in [Changes](#changes). |
+| `shows` | Instead of the four fields above: the events this scene dramatises (see [Events](#events)). |
+| `recalls` | Earlier events the point-of-view character remembers in this scene (see [Flashbacks and recall](#flashbacks-and-recall)). |
 | `register` | `workhorse`, `set_piece` or `breather` (see [Controlling polish](#controlling-polish)). |
-| `latitude` | What the writer may vary freely, for example "dialogue wording; order of beats 2 and 3". Everything else is fixed. |
-| `length` | Target words, with a tolerance. |
-| `changes` | State changes this scene causes: who learns what, who gains or loses what, who is hurt, who changes their mind, relationships that shift. |
+| `latitude` | What the writer may vary freely, as a list of clauses, for example `["dialogue wording", "order of beats 2 and 3"]`. Everything else is fixed. A single string is one clause. |
+| `length` | Target words, with a tolerance in words: `{words: 2500, tolerance: 400}`. |
+| `facts`, `items` | Facts and items this scene introduces (see [State](#state)). |
 
 The body holds the beats in order, the description each beat needs, the
 lines of dialogue that are fixed, and notes on subtext.
 
+### State
+
 **Character state is derived, never maintained by hand.** A character's state
-at a scene is their starting state plus the `changes` of every scene before it
-in canon order. That covers what they know, carry and feel, where they are,
-and their injuries and relationships. "What does Mara know at scene 31, and
-since which scene?" is a query, not a page someone keeps up to date. The
-compiler refuses a canon where a scene's `changes` contradict that derived
-state.
+at an event is their starting state plus the `changes` of every event before
+it on the [timeline](#the-timeline), applied in that order. A scene's state is
+the state at the start of the earliest event it shows. That covers what they
+know, believe, carry, want and feel, where they are, and their injuries and
+relationships. "What does Mara know at scene 31, and since when?" is a query,
+not a page someone keeps up to date: the derivation keeps, for every value,
+the event that set it. The compiler refuses a canon where an event's
+`changes` contradict that derived state.
+
+For code to derive state and find contradictions, `changes` and starting
+state are data with a fixed vocabulary, not prose.
+
+#### Facts and items
+
+A fact or an item is declared once, in the frontmatter of the page it belongs
+to (a `world`, `place`, `character`, `event` or `scene` page), under `facts:`
+or `items:`, keyed by its ID. A fact first revealed in a scene is declared on
+that scene's page.
+
+```yaml
+facts:
+  ledger-forged: "The harbour ledger Tobin keeps is a forgery."
+  mara-informer:
+    says: "Mara informs for the customs house."
+    true: false     # a rumour or a lie: it can be believed, never learned
+items:
+  brass-key: "The key to the customs-house strongroom."
+```
+
+A fact is true unless it says `true: false`.
+
+#### Starting state
+
+A `character` page's `start:` holds their state at the start of the
+timeline, before any event:
+
+```yaml
+start:
+  at: harbour-gate                  # a place
+  knows: [ledger-forged]            # true facts
+  believes: []                      # facts held true, true or not
+  carries: [brass-key]
+  injuries: {}                      # injury ID: description
+  relationships: {tobin: trusts}    # character: short free text
+  wants: "To get off the island before winter."
+  feels: "Tired and wary."
+```
+
+Relationship values, `wants` and `feels` are free text. Code compares them
+only as strings, to report when they changed. Between events a character is
+wherever they last were: canon need not say where they spent the years
+between two periods, and the next event they are present at sets their
+place.
+
+#### Changes
+
+An event's `changes` (a scene's own, or an `event` page's) is a list of
+operations. `who` is one character or a list of them.
+
+| Operation | Form | Effect |
+| --- | --- | --- |
+| `learns` | `{who, fact}` | Adds a true fact to what they know. |
+| `believes` | `{who, fact}` | Adds a fact, true or false, to what they believe. |
+| `doubts` | `{who, fact}` | Removes a fact from what they believe. |
+| `gains` | `{who, item}` | They now carry an item nobody carried. |
+| `loses` | `{who, item}` | They no longer carry it; nobody does. |
+| `gives` | `{who, item, to}` | The item passes from one character to another. |
+| `moves` | `{who, to}` | They end the event at another place. |
+| `injured` | `{who, injury, says}` | Adds a new injury, with its own ID and a description. |
+| `heals` | `{who, injury}` | Removes an injury. |
+| `relationship` | `{who, with, to}` | Sets how they stand towards another character. |
+| `wants`, `feels` | `{who, says}` | Replaces what they want or feel. |
+| `dies` | `{who}` | They take no part in any later event on the timeline. |
+
+```yaml
+changes:
+  - learns: {who: [mara, tobin], fact: ledger-forged}
+  - gives: {who: tobin, item: brass-key, to: mara}
+  - relationship: {who: mara, with: tobin, to: distrusts}
+  - moves: {who: tobin, to: customs-house}
+```
+
+Presence sets place: everyone in an event's `present` is at its `place` for
+the event, and stays there afterwards unless a `moves` says otherwise.
+
+#### Contradictions
+
+These are lint errors, and the compiler refuses a canon that has any:
+
+- a reference to an unknown ID, or an ID declared twice;
+- `learns` with a fact marked `true: false`;
+- `doubts` with a fact the character does not believe;
+- `loses` or `gives` with an item the character does not carry, or `gains`
+  with an item someone else carries;
+- `heals` with an injury the character does not have;
+- any change to a character, or their presence at an event, after they die
+  on the timeline;
+- a `pov` not present at the scene's event, or at any event it shows;
+- a timeline entry that is not an event, or an event on the timeline twice;
+- a scene with `shows` that also has `place`, `present`, `time` or
+  `changes`;
+- a recalled event that is not before the scene on the timeline, or that its
+  point-of-view character neither saw nor heard of.
+
+`learns` with a fact the character already knows is a warning. Like
+den-wiki's, each lint finding has a stable code, and codes are never reused
+(see [novelist lint](#novelist-lint)).
 
 ## The packet
 
-`novelist compile` builds one packet per scene from a pinned canon commit.
-A packet is deterministic: the same canon commit and compiler version produce
-byte-identical packets. Each packet holds:
+`novelist compile` builds one packet per scene from a pinned canon commit,
+into the book store's packet cache at
+`packets/<book>/<canon-commit>/<format>/<scene>.md`. A compiled packet is
+deterministic: the same canon commit and compiler version produce
+byte-identical packets. The compiler version is the packet format version, a
+number in the code raised whenever compile's output could change; golden
+tests fail when output changes without it. Each packet holds:
 
 1. The scene spec, in full.
 2. The derived state of every character present, at the start of the scene:
@@ -128,14 +377,32 @@ byte-identical packets. Each packet holds:
 3. The `place` page, and the `world` pages the beats link to.
 4. Voice notes for each speaking character, and the `style` page's section
    for this scene's register, with its examples.
-5. The last 300 to 500 words of the previous scene's prose from the same run,
-   for continuity of voice. This is the only part not taken from canon, and
-   the packet records which run it came from.
-6. The writer's instructions, including how to declare inventions.
+5. The writer's instructions, including how to declare inventions.
 
-A packet has a size budget, so a cheap writer reads a tight brief rather than
-the wiki. Packets are stored with the run, so a finding can always be checked
-against exactly what the writer was given.
+A packet's header records the canon commit, the compiler version, and its
+inputs: each canon page it drew from, with that page's git blob hash, and the
+events whose `changes` its derived state used. A regression run recompiles
+and re-runs exactly the scenes whose inputs changed.
+
+A packet has a size budget, set on the `style` page as
+`packet_budget_tokens`, so a cheap writer reads a tight brief rather than the
+wiki. Tokens are estimated by a fixed rule in code, so the check is
+deterministic. Compile fails a scene whose packet is over budget and reports
+its largest parts.
+
+### The continuity tail
+
+For continuity of voice, the writer also gets the end of the previous scene
+in reading order from the same run: the last whole paragraphs that fit in the
+run's `tail_words` (300 to 500), and at least one paragraph. It is the only
+input not taken from canon, so it is not part of the compiled packet and does
+not affect its determinism. It is appended when the scene is written, under a
+heading that names the run and scene it came from. The first scene in page
+order has none.
+
+A run stores each packet as the writer received it, tail included, in
+`packets/<scene>.md`, so a finding can always be checked against exactly
+what the writer was given.
 
 ## Writing
 
@@ -148,12 +415,43 @@ A writer receives one packet and returns:
 
 Inventions are not failures of the writer. They are the main output of a
 calibration run: each one becomes a canon fix, or is recorded as falling
-within the scene's `latitude`. A build is ready for the gold run when cheap
-runs stop producing inventions outside latitude.
+within the scene's `latitude` (see [Triage](#triage)). A build is ready for
+the gold run when cheap runs stop producing inventions outside latitude.
 
-Scenes are written in canon order within a run, because each packet carries
-the end of the previous scene. Separate books or separate runs can go in
-parallel.
+Scenes are written in reading order within a run, because each packet carries
+the end of the previous scene the reader saw. Separate books or separate runs
+can go in parallel.
+
+### Writer output
+
+The writer answers in exactly this shape:
+
+```
+<prose>
+The scene's prose, in Markdown, with no heading.
+</prose>
+<inventions>
+- what: "The harbourmaster is called Osk."
+  kind: name
+  passage: "Osk waved them through the gate"
+  why: "The packet has a harbourmaster but does not name them."
+  page: harbour-gate
+</inventions>
+```
+
+`kind` is one of `name`, `object`, `place_detail`, `motive`, `event`, `fact`
+or `other`. `passage` is quoted from the prose. `page` is optional: the canon
+page the writer thinks should hold the answer. A scene with no inventions
+gives `[]`.
+
+Code checks the answer. It must have both parts and nothing but whitespace
+outside them, and the ledger must parse. If it does not, the writer is asked
+once more, with the errors; a second failure fails the scene, and because the
+next scene needs this one's tail, the run stops there. `novelist write RUN
+--scenes` resumes it. An entry whose `passage` is not in the prose
+(whitespace normalised) is kept, marked `unanchored`, and counted in the
+report. Code numbers the entries (`inv-1`, `inv-2`, …) in
+`inventions/<scene>.yml`, so triage and reports can name them.
 
 ## Checking
 
@@ -177,6 +475,25 @@ back too often).
 A finding is a structured record: the checker, the scene, the quoted
 passage, what canon or the budget says, and a severity. A run's report counts
 findings by checker and scene and compares them with earlier runs.
+
+```yaml
+- id: spec-3                  # assigned by code: checker and number
+  checker: spec
+  prompt: check/spec/v1       # absent for checkers that are only code
+  severity: error             # error, warning or note
+  passage: "Tobin pocketed the key"     # from the prose; empty for a whole-scene finding
+  rule: "Beat 3: Tobin gives Mara the brass key."   # what canon, the packet or the budget says
+  page: s07                   # the canon page the rule comes from, for routing
+  detail: "He keeps it; the handover never happens."
+```
+
+`error` means the prose breaks canon or the packet, `warning` means it is
+over a budget or likely wrong, and `note` is for the reader of the report.
+Checkers answer in this form and are held to the writer's rule: an answer
+that does not parse is asked for once more, then the checker fails for that
+scene. A finding whose `passage` is not in the prose is dropped and counted
+against its checker in the report, as a measure of the checker, not the
+prose.
 
 ## Controlling polish
 
@@ -230,15 +547,68 @@ A run is a configuration plus its results:
 ```
 runs/<book>/<run-id>/
   run.yml            canon commit, compiler version, models and settings per role, scenes
-  packets/<scene>.md
+  packets/<scene>.md packet as the writer received it, continuity tail included
   prose/<scene>.md
   inventions/<scene>.yml
+  triage/<scene>.yml
   findings/<scene>.yml
   trimmed/<scene>.md
+  usage.jsonl        one line per model call: role, scene, attempt, runner, model, tokens in and out, cost, duration
   report.md          counts by checker and scene, compared with earlier runs; token cost per role
 ```
 
-Runs are kept in the book's own run store, not in this repository.
+Runs are kept in the book's own store, beside its packet cache, not in this
+repository.
+
+### run.yml
+
+```yaml
+id: 20261126-1              # assigned by novelist from the injected clock
+book: lantern-road
+canon: {commit: 3f2a9c1…}
+compiler: 1                 # packet format version
+scenes: [s01, s02, s03]     # in reading order
+tail_words: 400
+roles:
+  writer: {runner: claude, model: …, settings: {…}, prompt: writer/v1}
+  checkers:
+    spec:       {runner: codex, model: …, settings: {…}, prompt: check/spec/v1}
+    continuity: {runner: codex, model: …, settings: {…}, prompt: check/continuity/v1}
+    polish:     {runner: codex, model: …, settings: {…}, prompt: check/polish/v1}
+  trimmer: {runner: …, model: …, settings: {…}, prompt: trim/v1}
+```
+
+`novelist run --config` takes the same file without `id`, which novelist
+assigns, and with `canon.commit` optional, defaulting to the canon
+repository's `HEAD`. A run records the resolved commit, never a branch name.
+
+### Triage
+
+Each invention gets a verdict in `triage/<scene>.yml`, keyed by its entry:
+
+```yaml
+inv-3:
+  verdict: latitude
+  latitude: "dialogue wording"     # the clause of the scene's latitude it falls under
+  by: patch
+inv-4:
+  verdict: canon_fix
+  commit: 8be01d2…                 # the canon commit that now says it
+  by: novel-lantern-road.planner
+  proposed_by: check/triage/v1     # when a cheap model proposed the verdict
+```
+
+| Verdict | Means | Code checks |
+| --- | --- | --- |
+| `canon_fix` | Canon now says it. | The commit exists and descends from the run's canon commit. |
+| `latitude` | It falls within the scene's `latitude`. | The quoted clause is in the scene's `latitude` field. If no clause covers it, it is not latitude: widen `latitude` in canon (a canon fix) or fix canon. |
+| `packet` | Canon said it, but the compiled packet left it out: a compiler defect. | None. |
+| `prompt` | The packet said it and the writer missed it, or invented without need: a writer prompt defect. | None. |
+
+A cheap model may propose verdicts; a person or a seat confirms them, and
+`by` records who. **Inventions outside latitude**, the measure that decides
+when a build is ready, is every entry whose verdict is not `latitude`, with
+untriaged entries counted beside them.
 
 How a book moves through calibration:
 
@@ -252,8 +622,8 @@ How a book moves through calibration:
 3. **Polish calibration.** Set the register budgets so that the cheap
    writer, after trimming, matches the reference numbers. Then check the
    state-of-the-art sample against the same budgets.
-4. **Regression runs.** A canon change recompiles every packet that depends on
-   the changed pages, and only those scenes are re-run and compared.
+4. **Regression runs.** A canon change recompiles every packet whose recorded
+   inputs changed, and only those scenes are re-run and compared.
 5. **Gold run.** The state-of-the-art writer, with full checking and trimming.
    Its findings are fixed scene by scene; its prose is the book.
 
@@ -299,10 +669,88 @@ novelist check   RUN  [--checkers LIST]                run checkers
 novelist trim    RUN  [--scenes RANGE]                 trim marked sentences, re-check
 novelist run     BOOK --config FILE                    compile, write, check, trim in order
 novelist report  RUN  [--against RUN]                  counts, inventions, cost, comparison
-novelist state   BOOK CHARACTER --at SCENE             derived character state
+novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
 novelist route   RUN                                   send findings to owning seats
 novelist lint    BOOK                                  canon checks: references, order, changes against derived state
 ```
+
+`BOOK` names a book in novelist's configuration, which gives its canon
+repository and its store. `RUN` is a run ID within that store. `RANGE` is a
+comma-separated list of scene IDs and inclusive ranges in reading order
+(`s01,s03..s07`). `state --at` takes a scene or an event and gives the
+state at its start (for a scene, the start of the earliest event it shows),
+with the event that set each value.
+
+### Configuration
+
+novelist reads `$NOVELIST_CONFIG`, else `$XDG_CONFIG_HOME/novelist/books.yml`,
+else `~/.config/novelist/books.yml`. Relative paths in it are relative to the
+file.
+
+```yaml
+books:
+  salt-ledger:
+    canon: /home/patch/novels/salt-ledger-canon   # the canon git repository
+    store: /home/patch/novels/salt-ledger-store   # packet cache and runs; needed from compile on
+```
+
+### novelist lint
+
+`novelist lint BOOK [--canon REV | --worktree] [--format text|json]
+[--fail-on info|warning|error]`. `--canon` defaults to `HEAD`; `--worktree`
+reads uncommitted canon, for authoring. Only lint and state accept it:
+compile pins a commit. `novelist state` takes the same revision flags, and
+warns when the canon it derived from has lint errors.
+
+Exit codes follow den-wiki lint: `0` ran, `1` a finding at or above
+`--fail-on` (default `error`), `2` usage error, `3` the configuration or canon
+could not be read. Findings carry a code, severity, path, line and the ID
+they concern. novelist reads only canon pages under `wiki/`; den-wiki's own
+lint checks everything else about the repository.
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `frontmatter.missing` | warning | A `wiki/` page has no frontmatter, so it is not read as canon |
+| `frontmatter.invalid` | error | Frontmatter is unclosed, not YAML, or not a mapping |
+| `frontmatter.duplicate_key` | error | A key appears twice in one mapping; the page is not read |
+| `page.no_id` | error | A canon page has no `id` |
+| `page.schema` | error | A field has the wrong shape |
+| `id.invalid` | error | An ID is not a lowercase slug |
+| `id.reserved` | error | An ID is `start` |
+| `id.duplicate` | error | An ID is declared twice, across pages, facts, items and injuries |
+| `decl.misplaced` | warning | Facts or items declared on a page type that should not hold them |
+| `character.no_start` | warning | A character page has no `start:` |
+| `change.unknown_op` | error | A change names an unknown operation |
+| `change.shape` | error | A change has missing or extra fields, or a list of `who` where it takes one |
+| `outline.missing` | error | There are scenes but no outline |
+| `outline.duplicate` | error | More than one outline page |
+| `outline.unknown_scene` | error | The outline lists something that is not a scene |
+| `outline.scene_twice` | error | The outline lists a scene twice |
+| `outline.scene_unlisted` | warning | A scene page is not in the outline |
+| `scene.position` | warning | A scene's `chapter`/`seq` disagree with the outline |
+| `scene.field_missing` | error or warning | No `pov`, or a scene's own event has no `place` or `present` (error); no `register` or `length` (warning) |
+| `scene.register` | error | `register` is not `workhorse`, `set_piece` or `breather` |
+| `scene.pov_absent` | error | `pov` is not present at the scene's event, or at any event it shows |
+| `scene.present_twice` | warning | A character is listed in an event's `present` twice |
+| `ref.unknown` | error | A reference names an undeclared ID |
+| `ref.wrong_kind` | error | A reference names an ID of the wrong kind |
+| `timeline.missing` | error | There are events but no timeline |
+| `timeline.duplicate` | error | More than one timeline page |
+| `timeline.not_event` | error | The timeline lists something that is not an event |
+| `timeline.event_twice` | error | The timeline lists an event twice |
+| `timeline.event_unlisted` | warning | An event is not on the timeline, so it does not happen |
+| `scene.shows_and_defines` | error | A scene with `shows` also has `place`, `present`, `time` or `changes` |
+| `event.field_missing` | error | An event page has no `place` or `present` |
+| `recall.not_earlier` | error | A recalled event is not before the scene on the timeline |
+| `recall.unknown_to_pov` | error | The point-of-view character neither saw a recalled event nor knows a fact it taught |
+| `state.false_fact_known` | error | Starting state knows a fact marked `true: false` |
+| `state.false_fact_learned` | error | `learns` with a fact marked `true: false` |
+| `state.knows_already` | warning | `learns` with a fact already known |
+| `state.not_believed` | error | `doubts` with a fact not believed |
+| `state.item_held` | error | An item would have two holders |
+| `state.item_not_carried` | error | `loses` or `gives` with an item not carried |
+| `state.injury_absent` | error | `heals` with an injury the character does not have |
+| `state.after_death` | error | A dead character is present at an event, changes, or is given something |
 
 ## Implementation notes
 
@@ -325,7 +773,8 @@ A novella of about 20 scenes, end to end:
    `novelist state`.
 2. `compile`, then `write` with invention ledgers, using one cheap writer.
 3. The `spec`, `continuity` and `polish` checkers, and `report`.
-4. Three cheap runs, folding inventions back into canon between them.
+4. Three cheap runs, triaging inventions and folding them back into canon
+   between them.
 
 The method holds if inventions outside latitude drop to near zero within
 those runs. Only then: the remaining checkers, the trimmer, seats and routing,
@@ -336,5 +785,5 @@ and a state-of-the-art sample.
 - Where canon lives: option (a) or (b) above.
 - Which reference novel or novels set the polish targets.
 - Which cheap writer models to calibrate with, and which model does the gold run.
-- Whether the gold run also writes in canon order, or in parallel by chapter
+- Whether the gold run also writes in reading order, or in parallel by chapter
   with a continuity pass at the joins.

@@ -1,0 +1,21 @@
+version: 1
+types:
+  - name: world
+    description: Places, history, cultures and the rules that constrain plot.
+  - name: character
+    description: Who someone is, and their starting state.
+  - name: place
+    description: One location as it appears on the page.
+  - name: arc
+    description: One plot line or character arc across scenes.
+  - name: event
+    description: Something that happens in story time that no scene defines as its own.
+  - name: scene
+    description: One scene spec.
+  - name: style
+    description: The book's voice, registers and budgets.
+  - name: timeline
+    description: Story time; every event in the order it happens, grouped into periods.
+  - name: outline
+    description: Reading order; parts, chapters and scenes.
+tags: []
