@@ -1,0 +1,324 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"novel-crew/internal/bookstore"
+	"novel-crew/internal/model"
+	"novel-crew/internal/packet"
+	"novel-crew/internal/runconfig"
+	"novel-crew/internal/writer"
+	"novel-crew/prompts"
+)
+
+// Write outcomes per scene.
+const (
+	Skipped = "skipped" // already written in this run
+	Wrote   = "written"
+)
+
+// WriteResult is one scene's write outcome.
+type WriteResult struct {
+	Scene      string   `json:"scene"`
+	Status     string   `json:"status"`
+	Attempts   int      `json:"attempts"`
+	Words      int      `json:"words"`
+	Inventions int      `json:"inventions"`
+	Unanchored int      `json:"unanchored"`
+	Input      int      `json:"input_tokens"`
+	Output     int      `json:"output_tokens"`
+	CostUSD    *float64 `json:"cost_usd"`
+	Error      string   `json:"error,omitempty"`
+}
+
+// WriteReport is the outcome of novelist write.
+type WriteReport struct {
+	Book   string        `json:"book"`
+	Run    string        `json:"run"`
+	Scenes []WriteResult `json:"scenes"`
+	// CostUSD sums the calls' costs; nil when any call's cost is unknown.
+	CostUSD *float64 `json:"cost_usd"`
+	// Stopped says why the run stopped before its last scene, if it did.
+	Stopped string `json:"stopped,omitempty"`
+}
+
+// Failed reports whether a scene failed.
+func (r WriteReport) Failed() bool { return r.Stopped != "" }
+
+// RunReport is the outcome of novelist run.
+type RunReport struct {
+	Compile CompileReport `json:"compile"`
+	// Write is empty when compile failed and no run was made.
+	Write *WriteReport `json:"write,omitempty"`
+}
+
+// Failed reports whether compile or write failed.
+func (r RunReport) Failed() bool {
+	return r.Compile.Failed() || r.Write == nil || r.Write.Failed()
+}
+
+// usageLine is one line of usage.jsonl.
+type usageLine struct {
+	Time    string `json:"time"`
+	Role    string `json:"role"`
+	Scene   string `json:"scene"`
+	Attempt int    `json:"attempt"`
+	Runner  string `json:"runner"`
+	model.Usage
+	DurationMS int64  `json:"duration_ms"`
+	OK         bool   `json:"ok"`
+	Error      string `json:"error,omitempty"`
+}
+
+// Run creates a run from a run config and writes it: it compiles the
+// scenes, records run.yml, then writes every scene in reading order.
+// rangeSpec, when set, replaces the config's scenes.
+func (s *Service) Run(ctx context.Context, bookName string, configData []byte, rangeSpec string) (RunReport, error) {
+	cfg, err := runconfig.Parse(configData)
+	if err != nil {
+		return RunReport{}, &UsageError{fmt.Sprintf("run config: %v", err)}
+	}
+	if cfg.ID != "" || cfg.Created != "" || cfg.Compiler != 0 {
+		return RunReport{}, &UsageError{"run config: id, created and compiler are filled in by novelist; leave them out"}
+	}
+	if cfg.Book != "" && cfg.Book != bookName {
+		return RunReport{}, &UsageError{fmt.Sprintf("run config is for book %s, not %s", cfg.Book, bookName)}
+	}
+	_, sum, err := prompts.Get(cfg.Roles.Writer.Prompt)
+	if err != nil {
+		return RunReport{}, &UsageError{fmt.Sprintf("roles.writer: %v", err)}
+	}
+	if _, err := s.deps.Runners(cfg.Roles.Writer.Runner); err != nil {
+		return RunReport{}, err
+	}
+	if rangeSpec == "" {
+		rangeSpec = strings.Join(cfg.Scenes, ",")
+	}
+	c, err := s.compile(ctx, bookName, cfg.Canon.Commit, rangeSpec)
+	if err != nil {
+		return RunReport{}, err
+	}
+	report := RunReport{Compile: c.report}
+	if c.report.Failed() {
+		return report, nil
+	}
+	now := s.deps.Clock().UTC()
+	cfg.Book = bookName
+	cfg.Canon.Commit = c.report.Canon
+	cfg.Compiler = packet.Format
+	cfg.Scenes = nil
+	for _, r := range c.report.Scenes {
+		cfg.Scenes = append(cfg.Scenes, r.Scene)
+	}
+	cfg.Roles.Writer.PromptSHA256 = sum
+	cfg.Created = now.Format(time.RFC3339)
+	id, err := s.deps.Books(c.book).CreateRun(now.Format("20060102"), func(id string) []byte {
+		cfg.ID = id
+		return cfg.Marshal()
+	})
+	if err != nil {
+		return report, err
+	}
+	w, err := s.Write(ctx, bookName, id, "")
+	report.Write = &w
+	return report, err
+}
+
+// Write writes a run's scenes that are not written yet, in reading order,
+// stopping at the first that fails. rangeSpec limits it to some of the
+// run's scenes.
+func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) (WriteReport, error) {
+	book, err := s.storeOf(bookName)
+	if err != nil {
+		return WriteReport{}, err
+	}
+	store := s.deps.Books(book)
+	data, err := store.ReadRun(runID, "run.yml")
+	if errors.Is(err, os.ErrNotExist) {
+		return WriteReport{}, &UsageError{fmt.Sprintf("book %s has no run %s", bookName, runID)}
+	}
+	if err != nil {
+		return WriteReport{}, err
+	}
+	cfg, err := runconfig.Parse(data)
+	if err != nil {
+		return WriteReport{}, fmt.Errorf("run %s: run.yml: %w", runID, err)
+	}
+	role := cfg.Roles.Writer
+	system, sum, err := prompts.Get(role.Prompt)
+	if err != nil {
+		return WriteReport{}, err
+	}
+	if sum != role.PromptSHA256 {
+		return WriteReport{}, &UsageError{fmt.Sprintf("prompt %s has changed since run %s was made; prompts are never edited once used, so add a new version and start a new run", role.Prompt, runID)}
+	}
+	if cfg.Compiler != packet.Format {
+		return WriteReport{}, &UsageError{fmt.Sprintf("run %s was made with packet format %d and this novelist builds format %d; start a new run", runID, cfg.Compiler, packet.Format)}
+	}
+	runner, err := s.deps.Runners(role.Runner)
+	if err != nil {
+		return WriteReport{}, err
+	}
+	targets, err := ParseRange(rangeSpec, cfg.Scenes)
+	if err != nil {
+		return WriteReport{}, err
+	}
+	// Recompiling at the run's commit gives the packets (from cache when
+	// they are there) and the book's reading order.
+	c, err := s.compile(ctx, bookName, cfg.Canon.Commit, strings.Join(cfg.Scenes, ","))
+	if err != nil {
+		return WriteReport{}, err
+	}
+	report := WriteReport{Book: bookName, Run: runID, Scenes: []WriteResult{}}
+	if c.report.Failed() {
+		report.Stopped = "the run's packets no longer compile: run novelist compile at " + cfg.Canon.Commit
+		return report, nil
+	}
+	if c.report.Canon != cfg.Canon.Commit {
+		return WriteReport{}, fmt.Errorf("run %s is pinned to %s but compiled %s", runID, cfg.Canon.Commit, c.report.Canon)
+	}
+
+	inRun := map[string]bool{}
+	for _, id := range cfg.Scenes {
+		inRun[id] = true
+	}
+	previous := map[string]string{}
+	order := c.res.Book.ReadingOrder
+	for i := 1; i < len(order); i++ {
+		previous[order[i]] = order[i-1]
+	}
+	w := sceneWriter{s: s, store: store, cfg: cfg, runner: runner, system: system}
+	allCosts := true
+	var total float64
+	for _, scene := range targets {
+		result := WriteResult{Scene: scene}
+		if _, err := store.ReadRun(runID, "prose/"+scene+".md"); err == nil {
+			result.Status = Skipped
+			report.Scenes = append(report.Scenes, result)
+			continue
+		}
+		tail, err := w.tail(scene, previous[scene], inRun)
+		if err == nil {
+			err = w.write(ctx, scene, packet.Body(c.packets[scene].Text), tail, &result)
+		}
+		if result.CostUSD != nil {
+			total += *result.CostUSD
+		} else if result.Attempts > 0 {
+			allCosts = false
+		}
+		report.Scenes = append(report.Scenes, result)
+		if err != nil {
+			result.Status, result.Error = Failed, err.Error()
+			report.Scenes[len(report.Scenes)-1] = result
+			report.Stopped = fmt.Sprintf("%s failed, so the scenes after it were not written: %v", scene, err)
+			break
+		}
+	}
+	if allCosts {
+		report.CostUSD = &total
+	}
+	return report, nil
+}
+
+type sceneWriter struct {
+	s      *Service
+	store  bookstore.Store
+	cfg    runconfig.Config
+	runner model.Runner
+	system string
+}
+
+// tail cuts the continuity tail from the previous scene in reading order.
+func (w sceneWriter) tail(scene, prev string, inRun map[string]bool) (writer.Tail, error) {
+	switch {
+	case prev == "":
+		return writer.Tail{None: "None: this is the book's first scene."}, nil
+	case !inRun[prev]:
+		return writer.Tail{None: fmt.Sprintf("None: the previous scene, %s, is not part of this run.", prev)}, nil
+	}
+	prose, err := w.store.ReadRun(w.cfg.ID, "prose/"+prev+".md")
+	if errors.Is(err, os.ErrNotExist) {
+		return writer.Tail{}, fmt.Errorf("%s comes before %s and is not written in this run yet", prev, scene)
+	}
+	if err != nil {
+		return writer.Tail{}, err
+	}
+	return writer.Tail{Text: writer.CutTail(string(prose), w.cfg.TailWords), Scene: prev, Run: w.cfg.ID}, nil
+}
+
+// write writes one scene, with one retry for an unusable answer.
+func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.Tail, result *WriteResult) error {
+	id := w.cfg.ID
+	message := writer.Message(body, tail)
+	if err := w.store.WriteRun(id, "packets/"+scene+".md", []byte(message)); err != nil {
+		return err
+	}
+	prompt := message
+	var cost float64
+	costKnown := true
+	for attempt := 1; attempt <= 2; attempt++ {
+		result.Attempts = attempt
+		start := w.s.deps.Clock()
+		resp, err := w.runner.Run(ctx, model.Request{System: w.system, Prompt: prompt, Model: w.cfg.Roles.Writer.Model, Settings: w.cfg.Roles.Writer.Settings})
+		line := usageLine{
+			Time: start.UTC().Format(time.RFC3339), Role: "writer", Scene: scene, Attempt: attempt,
+			Runner: w.cfg.Roles.Writer.Runner, Usage: resp.Usage,
+			DurationMS: w.s.deps.Clock().Sub(start).Milliseconds(), OK: err == nil,
+		}
+		if err != nil {
+			line.Error = err.Error()
+		}
+		if line.Usage.Model == "" {
+			line.Usage.Model = w.cfg.Roles.Writer.Model
+		}
+		encoded, _ := json.Marshal(line)
+		if aerr := w.store.AppendRun(id, "usage.jsonl", append(encoded, '\n')); aerr != nil {
+			return aerr
+		}
+		result.Input += resp.Usage.InputTokens
+		result.Output += resp.Usage.OutputTokens
+		if resp.Usage.CostUSD != nil {
+			cost += *resp.Usage.CostUSD
+		} else {
+			costKnown = false
+		}
+		if costKnown {
+			c := cost
+			result.CostUSD = &c
+		} else {
+			result.CostUSD = nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := w.store.WriteRun(id, fmt.Sprintf("attempts/%s-%d.txt", scene, attempt), []byte(resp.Text)); err != nil {
+			return err
+		}
+		out, problems := writer.Parse(resp.Text)
+		if problems != nil {
+			if attempt == 2 {
+				return fmt.Errorf("the answer was unusable twice: %s", strings.Join(problems, "; "))
+			}
+			prompt = writer.Retry(message, problems)
+			continue
+		}
+		if err := w.store.WriteRun(id, "prose/"+scene+".md", []byte(out.Prose+"\n")); err != nil {
+			return err
+		}
+		if err := w.store.WriteRun(id, "inventions/"+scene+".yml", writer.Ledger(out.Inventions)); err != nil {
+			return err
+		}
+		result.Status = Wrote
+		result.Words = len(strings.Fields(out.Prose))
+		result.Inventions = len(out.Inventions)
+		result.Unanchored = out.Unanchored()
+		return nil
+	}
+	return nil
+}

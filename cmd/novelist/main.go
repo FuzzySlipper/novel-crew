@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
@@ -26,8 +27,12 @@ const usage = `usage: novelist COMMAND ...
           build packets into the book store's packet cache
   state   BOOK CHARACTER --at SCENE|EVENT [--canon REV | --worktree] [--format text|json]
           a character's derived state at the start of a scene or event
+  run     BOOK --config FILE [--scenes RANGE] [--format text|json]
+          make a run from a run config: compile its scenes, then write them
+  write   BOOK RUN [--scenes RANGE] [--format text|json]
+          write a run's scenes that are not written yet, in reading order
 
-Not built yet: write, check, trim, run, report, route.
+Not built yet: check, trim, report, route.
 
 BOOK names a book in the configuration ($NOVELIST_CONFIG, else
 ~/.config/novelist/books.yml). --canon defaults to the canon repository's HEAD;
@@ -47,23 +52,23 @@ const (
 	exitRead     = 3
 )
 
-var planned = map[string]bool{"write": true, "check": true, "trim": true, "run": true, "report": true, "route": true}
+var planned = map[string]bool{"check": true, "trim": true, "report": true, "route": true}
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], env{
-		getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr,
-		open: service.GitStores, packets: service.DirPackets,
+		getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, readFile: os.ReadFile,
+		deps: service.Deps{Canon: service.GitCanon, Books: service.DirBookStore, Runners: service.HarnessRunners, Clock: time.Now},
 	}))
 }
 
-// env is what the command needs from outside: the environment, output, and
-// how to open each book's canon and packet cache.
+// env is what the command needs from outside: the environment, output,
+// files, and the service's dependencies.
 type env struct {
-	getenv  func(string) string
-	stdout  io.Writer
-	stderr  io.Writer
-	open    service.StoreOpener
-	packets service.PacketsOpener
+	getenv   func(string) string
+	stdout   io.Writer
+	stderr   io.Writer
+	readFile func(string) ([]byte, error)
+	deps     service.Deps
 }
 
 func run(ctx context.Context, args []string, e env) int {
@@ -79,6 +84,10 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.state(ctx, args[1:])
 	case cmd == "compile":
 		return e.compile(ctx, args[1:])
+	case cmd == "run":
+		return e.runCmd(ctx, args[1:])
+	case cmd == "write":
+		return e.write(ctx, args[1:])
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "novelist: %s is not built yet\n", cmd)
 		return exitUsage
@@ -141,7 +150,7 @@ func (e env) service() (*service.Service, int) {
 		fmt.Fprintln(e.stderr, "novelist:", err)
 		return nil, exitRead
 	}
-	return service.New(cfg, e.open, e.packets), exitOK
+	return service.New(cfg, e.deps), exitOK
 }
 
 func (e env) fail(err error) int {
@@ -302,6 +311,116 @@ func writeCompile(w io.Writer, r service.CompileReport) {
 	}
 	fmt.Fprintf(w, "%d packets: %d written, %d unchanged, %d over budget, %d failed\n", len(r.Scenes),
 		counts[bookstore.Written], counts[bookstore.Unchanged], counts[service.OverBudget], counts[service.Failed])
+}
+
+func (e env) runCmd(ctx context.Context, args []string) int {
+	fs := e.flagSet("run")
+	configPath := fs.String("config", "", "the run config file")
+	scenes := fs.String("scenes", "", "scenes to run, replacing the config's (e.g. s01..s05)")
+	format := fs.String("format", "text", "output format: text or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 1 || *configPath == "" {
+		fmt.Fprintln(e.stderr, "novelist run: want BOOK --config FILE")
+		return exitUsage
+	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist run: --format must be text or json, not %q\n", *format)
+		return exitUsage
+	}
+	data, err := e.readFile(*configPath)
+	if err != nil {
+		fmt.Fprintln(e.stderr, "novelist run:", err)
+		return exitRead
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	report, err := svc.Run(ctx, positional[0], data, *scenes)
+	if *format == "json" && err == nil {
+		writeJSON(e.stdout, report)
+	} else {
+		if len(report.Compile.LintErrors) > 0 || report.Compile.Failed() {
+			writeCompile(e.stdout, report.Compile)
+		}
+		if report.Write != nil {
+			writeWrite(e.stdout, *report.Write)
+		}
+	}
+	if err != nil {
+		return e.fail(err)
+	}
+	if report.Failed() {
+		return exitFindings
+	}
+	return exitOK
+}
+
+func (e env) write(ctx context.Context, args []string) int {
+	fs := e.flagSet("write")
+	scenes := fs.String("scenes", "", "the run's scenes to write (default all not yet written)")
+	format := fs.String("format", "text", "output format: text or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 2 {
+		fmt.Fprintln(e.stderr, "novelist write: want BOOK RUN")
+		return exitUsage
+	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist write: --format must be text or json, not %q\n", *format)
+		return exitUsage
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	report, err := svc.Write(ctx, positional[0], positional[1], *scenes)
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, report)
+	} else {
+		writeWrite(e.stdout, report)
+	}
+	if report.Failed() {
+		return exitFindings
+	}
+	return exitOK
+}
+
+func money(c *float64) string {
+	if c == nil {
+		return "cost unknown"
+	}
+	return fmt.Sprintf("$%.4f", *c)
+}
+
+func writeWrite(w io.Writer, r service.WriteReport) {
+	fmt.Fprintf(w, "%s run %s\n", r.Book, r.Run)
+	for _, s := range r.Scenes {
+		switch s.Status {
+		case service.Skipped:
+			fmt.Fprintf(w, "  %-8s already written\n", s.Scene)
+		case service.Wrote:
+			fmt.Fprintf(w, "  %-8s written   %5d words  %2d inventions", s.Scene, s.Words, s.Inventions)
+			if s.Unanchored > 0 {
+				fmt.Fprintf(w, " (%d unanchored)", s.Unanchored)
+			}
+			fmt.Fprintf(w, "  %d attempt(s), %d in / %d out tokens, %s\n", s.Attempts, s.Input, s.Output, money(s.CostUSD))
+		default:
+			fmt.Fprintf(w, "  %-8s failed    %s\n", s.Scene, s.Error)
+		}
+	}
+	if r.Stopped != "" {
+		fmt.Fprintf(w, "stopped: %s\n", r.Stopped)
+	}
+	fmt.Fprintf(w, "writer cost this time: %s\n", money(r.CostUSD))
 }
 
 func writeJSON(w io.Writer, v any) {

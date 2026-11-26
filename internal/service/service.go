@@ -5,38 +5,62 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"sort"
+	"time"
 
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
 	"novel-crew/internal/lint"
+	"novel-crew/internal/model"
 	"novel-crew/internal/state"
 )
 
-// StoreOpener returns the canon store for a book.
-type StoreOpener func(book config.Book) canon.Store
+// CanonOpener returns the canon store for a book.
+type CanonOpener func(book config.Book) canon.Store
 
-// GitStores opens each book's canon repository with git.
-func GitStores(book config.Book) canon.Store { return canon.GitStore{Dir: book.Canon} }
+// GitCanon opens each book's canon repository with git.
+func GitCanon(book config.Book) canon.Store { return canon.GitStore{Dir: book.Canon} }
 
-// PacketsOpener returns the packet cache for a book.
-type PacketsOpener func(book config.Book) bookstore.Packets
+// BookStoreOpener returns a book's store: its packet cache and runs.
+type BookStoreOpener func(book config.Book) bookstore.Store
 
-// DirPackets opens each book's store directory.
-func DirPackets(book config.Book) bookstore.Packets { return bookstore.Dir{Root: book.Store} }
+// DirBookStore opens each book's store directory.
+func DirBookStore(book config.Book) bookstore.Store { return bookstore.Dir{Root: book.Store} }
+
+// RunnerFactory returns the model runner a role names.
+type RunnerFactory func(name string) (model.Runner, error)
+
+// HarnessRunners runs claude and codex as processes.
+func HarnessRunners(name string) (model.Runner, error) {
+	switch name {
+	case "claude":
+		return model.Claude{Exec: model.SystemExec}, nil
+	case "codex":
+		return model.Codex{Exec: model.SystemExec}, nil
+	}
+	return nil, &UsageError{fmt.Sprintf("no runner named %q", name)}
+}
+
+// Deps is what a Service needs from outside.
+type Deps struct {
+	Canon   CanonOpener
+	Books   BookStoreOpener
+	Runners RunnerFactory
+	Clock   func() time.Time
+}
 
 // Service runs novelist's commands against configured books.
 type Service struct {
-	cfg     config.Config
-	open    StoreOpener
-	packets PacketsOpener
+	cfg  config.Config
+	deps Deps
 }
 
 // New builds a Service.
-func New(cfg config.Config, open StoreOpener, packets PacketsOpener) *Service {
-	return &Service{cfg: cfg, open: open, packets: packets}
+func New(cfg config.Config, deps Deps) *Service {
+	return &Service{cfg: cfg, deps: deps}
 }
 
 func (s *Service) lint(ctx context.Context, bookName, rev string) (lint.Result, error) {
@@ -44,7 +68,7 @@ func (s *Service) lint(ctx context.Context, bookName, rev string) (lint.Result, 
 	if err != nil {
 		return lint.Result{}, err
 	}
-	snap, err := s.open(book).Snapshot(ctx, rev)
+	snap, err := s.deps.Canon(book).Snapshot(ctx, rev)
 	if err != nil {
 		return lint.Result{}, err
 	}

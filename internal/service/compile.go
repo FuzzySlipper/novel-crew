@@ -8,6 +8,7 @@ import (
 
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
+	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
 	"novel-crew/internal/lint"
 	"novel-crew/internal/packet"
@@ -65,35 +66,57 @@ func (s *Service) Compile(ctx context.Context, bookName, rev, rangeSpec string) 
 	if rev == canon.Worktree {
 		return CompileReport{}, &UsageError{"compile pins a canon commit and cannot read the working tree; commit the canon first"}
 	}
+	c, err := s.compile(ctx, bookName, rev, rangeSpec)
+	return c.report, err
+}
+
+// compiled is a compile's report, with the canon and the packets it built.
+type compiled struct {
+	report  CompileReport
+	res     lint.Result
+	book    config.Book
+	packets map[string]*packet.Packet
+}
+
+func (s *Service) storeOf(bookName string) (config.Book, error) {
 	book, err := s.cfg.Book(bookName)
 	if err != nil {
-		return CompileReport{}, err
+		return config.Book{}, err
 	}
 	if book.Store == "" {
-		return CompileReport{}, &UsageError{fmt.Sprintf("book %s has no store in the configuration, so there is nowhere to put packets", bookName)}
+		return config.Book{}, &UsageError{fmt.Sprintf("book %s has no store in the configuration, so there is nowhere to put packets or runs", bookName)}
 	}
-	snap, err := s.open(book).Snapshot(ctx, rev)
+	return book, nil
+}
+
+func (s *Service) compile(ctx context.Context, bookName, rev, rangeSpec string) (compiled, error) {
+	book, err := s.storeOf(bookName)
 	if err != nil {
-		return CompileReport{}, err
+		return compiled{}, err
+	}
+	snap, err := s.deps.Canon(book).Snapshot(ctx, rev)
+	if err != nil {
+		return compiled{}, err
 	}
 	if snap.Rev == canon.Worktree {
-		return CompileReport{}, &UsageError{"compile needs a canon commit, and this canon store has only a working tree"}
+		return compiled{}, &UsageError{"compile needs a canon commit, and this canon store has only a working tree"}
 	}
 	res := lint.Run(snap)
-	report := CompileReport{Book: bookName, Canon: res.Book.Rev, Format: packet.Format, Scenes: []SceneResult{}, LintErrors: []diag.Finding{}}
+	c := compiled{res: res, book: book, packets: map[string]*packet.Packet{}}
+	c.report = CompileReport{Book: bookName, Canon: res.Book.Rev, Format: packet.Format, Scenes: []SceneResult{}, LintErrors: []diag.Finding{}}
 	for _, f := range res.Findings {
 		if f.Severity == diag.Error {
-			report.LintErrors = append(report.LintErrors, f)
+			c.report.LintErrors = append(c.report.LintErrors, f)
 		}
 	}
-	if len(report.LintErrors) > 0 {
-		return report, nil
+	if len(c.report.LintErrors) > 0 {
+		return c, nil
 	}
 	scenes, err := ParseRange(rangeSpec, res.Book.ReadingOrder)
 	if err != nil {
-		return CompileReport{}, err
+		return compiled{}, err
 	}
-	cache := s.packets(book)
+	cache := s.deps.Books(book)
 	for _, id := range scenes {
 		result := SceneResult{Scene: id}
 		pk, err := packet.Compile(res.Book, res.Derivation, bookName, id)
@@ -112,11 +135,13 @@ func (s *Service) Compile(ctx context.Context, bookName, rev, rangeSpec string) 
 			result.Status, err = cache.Put(key, pk.Text)
 			if err != nil {
 				result.Status, result.Error = Failed, err.Error()
+			} else {
+				c.packets[id] = pk
 			}
 		}
-		report.Scenes = append(report.Scenes, result)
+		c.report.Scenes = append(c.report.Scenes, result)
 	}
-	return report, nil
+	return c, nil
 }
 
 // ParseRange picks scenes from reading order: a comma-separated list of scene

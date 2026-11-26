@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"novel-crew/internal/canon"
 	"novel-crew/internal/canontest"
 	"novel-crew/internal/config"
+	"novel-crew/internal/model"
 	"novel-crew/internal/service"
 )
 
@@ -19,10 +21,11 @@ import (
 // read as a directory), salt-git (the fixture committed to a git repository,
 // with a book store) and broken (an in-memory canon with a lint error).
 type harness struct {
-	env   env
-	store string
-	out   *bytes.Buffer
-	err   *bytes.Buffer
+	env    env
+	store  string
+	out    *bytes.Buffer
+	err    *bytes.Buffer
+	writer *fakeWriter
 }
 
 func newHarness(t *testing.T) *harness {
@@ -39,6 +42,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	broken := canontest.Book([2]string{"s1", "changes:\n  - gives: {who: ben, item: lamp, to: ann}"})
 	h := &harness{store: store, out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+	h.writer = &fakeWriter{}
 	h.env = env{
 		getenv: func(k string) string {
 			if k == "NOVELIST_CONFIG" {
@@ -46,17 +50,26 @@ func newHarness(t *testing.T) *harness {
 			}
 			return ""
 		},
-		stdout: h.out, stderr: h.err,
-		open: func(b config.Book) canon.Store {
-			switch b.Name {
-			case "broken":
-				return canontest.AtCommit{Store: broken, Rev: "0123456789abcdef0123456789abcdef01234567"}
-			case "salt-git":
-				return canon.GitStore{Dir: b.Canon}
-			}
-			return canon.DirStore{Dir: b.Canon}
+		stdout: h.out, stderr: h.err, readFile: os.ReadFile,
+		deps: service.Deps{
+			Canon: func(b config.Book) canon.Store {
+				switch b.Name {
+				case "broken":
+					return canontest.AtCommit{Store: broken, Rev: "0123456789abcdef0123456789abcdef01234567"}
+				case "salt-git":
+					return canon.GitStore{Dir: b.Canon}
+				}
+				return canon.DirStore{Dir: b.Canon}
+			},
+			Books: service.DirBookStore,
+			Runners: func(name string) (model.Runner, error) {
+				if name != "claude" && name != "codex" {
+					return nil, &service.UsageError{Msg: "no runner " + name}
+				}
+				return model.Func(h.writer.run), nil
+			},
+			Clock: func() time.Time { return time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC) },
 		},
-		packets: service.DirPackets,
 	}
 	return h
 }
@@ -199,7 +212,7 @@ func TestReadErrors(t *testing.T) {
 	}
 	// A configured canon that is not a git repository.
 	h = newHarness(t)
-	h.env.open = func(b config.Book) canon.Store { return canon.GitStore{Dir: t.TempDir()} }
+	h.env.deps.Canon = func(b config.Book) canon.Store { return canon.GitStore{Dir: t.TempDir()} }
 	if code, _, _ := h.run("lint", "salt-ledger", "--canon", "HEAD"); code != exitRead {
 		t.Errorf("unreadable canon: code %d", code)
 	}

@@ -35,3 +35,39 @@ func TestPut(t *testing.T) {
 		t.Error("a key without a format should be refused")
 	}
 }
+
+func TestRuns(t *testing.T) {
+	d := bookstore.Dir{Root: t.TempDir()}
+	id, err := d.CreateRun("20261126", func(id string) []byte { return []byte("id: " + id + "\n") })
+	if err != nil || id != "20261126-1" {
+		t.Fatalf("first run: %s, %v", id, err)
+	}
+	if id2, _ := d.CreateRun("20261126", func(string) []byte { return nil }); id2 != "20261126-2" {
+		t.Errorf("second run = %s", id2)
+	}
+	if data, err := d.ReadRun(id, "run.yml"); err != nil || string(data) != "id: 20261126-1\n" {
+		t.Errorf("run.yml = %q, %v", data, err)
+	}
+	if err := d.WriteRun(id, "prose/s01.md", []byte("text")); err != nil {
+		t.Fatal(err)
+	}
+	d.AppendRun(id, "usage.jsonl", []byte("a\n"))
+	d.AppendRun(id, "usage.jsonl", []byte("b\n"))
+	if data, _ := d.ReadRun(id, "usage.jsonl"); string(data) != "a\nb\n" {
+		t.Errorf("usage = %q", data)
+	}
+	if _, err := d.ReadRun(id, "prose/s02.md"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: err = %v", err)
+	}
+	for _, bad := range [][2]string{{"../x", "run.yml"}, {id, "../../escape"}, {id, "/etc/passwd"}, {id, ""}} {
+		if _, err := d.ReadRun(bad[0], bad[1]); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Errorf("ReadRun(%q, %q) should be refused, got %v", bad[0], bad[1], err)
+		}
+	}
+	if err := d.WriteRun("20261126-9", "x", nil); err == nil {
+		t.Error("writing into a run that does not exist should fail")
+	}
+	if _, err := d.CreateRun("Nov26", func(string) []byte { return nil }); err == nil {
+		t.Error("a bad date should fail")
+	}
+}

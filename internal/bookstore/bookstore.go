@@ -1,5 +1,5 @@
 // Package bookstore keeps a book's built artefacts outside this repository:
-// the packet cache now, and runs later.
+// the packet cache and the runs.
 package bookstore
 
 import (
@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Key names one cached packet.
@@ -34,8 +36,33 @@ type Packets interface {
 	// Put stores a packet, returning Written or Unchanged. It never replaces
 	// a cached packet with different bytes.
 	Put(key Key, data []byte) (string, error)
+	// Get reads a cached packet.
+	Get(key Key) ([]byte, error)
 	// Path is where a packet is, or would be, stored.
 	Path(key Key) string
+}
+
+// Runs holds runs: one directory per run, named by its ID.
+type Runs interface {
+	// CreateRun makes a new run directory with an ID of the form
+	// <date>-<n>, the lowest n not yet used, and writes run.yml from what
+	// runYML returns for that ID.
+	CreateRun(date string, runYML func(id string) []byte) (string, error)
+	// ReadRun reads a file of a run; a missing file's error satisfies
+	// errors.Is(err, os.ErrNotExist).
+	ReadRun(id, rel string) ([]byte, error)
+	// WriteRun replaces a file of a run atomically.
+	WriteRun(id, rel string, data []byte) error
+	// AppendRun appends to a file of a run.
+	AppendRun(id, rel string, data []byte) error
+	// RunPath is a run file's location, for people.
+	RunPath(id, rel string) string
+}
+
+// Store is a book's whole store.
+type Store interface {
+	Packets
+	Runs
 }
 
 // Dir is a book store on disk:
@@ -49,6 +76,9 @@ type Dir struct {
 func (d Dir) Path(key Key) string {
 	return filepath.Join(d.Root, "packets", key.Commit, strconv.Itoa(key.Format), key.Scene+".md")
 }
+
+// Get reads a cached packet.
+func (d Dir) Get(key Key) ([]byte, error) { return os.ReadFile(d.Path(key)) }
 
 // Put writes a packet atomically, unless the same bytes are already there.
 func (d Dir) Put(key Key, data []byte) (string, error) {
@@ -65,23 +95,112 @@ func (d Dir) Put(key Key, data []byte) (string, error) {
 	case !errors.Is(err, os.ErrNotExist):
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := writeAtomic(path, data); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+key.Scene+"-*.tmp")
+	return Written, nil
+}
+
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return "", err
+		return err
 	}
 	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+var runID = regexp.MustCompile(`^[0-9]{8}-[1-9][0-9]*$`)
+
+func (d Dir) runFile(id, rel string) (string, error) {
+	if !runID.MatchString(id) {
+		return "", fmt.Errorf("%q is not a run ID (date-n, such as 20261126-1)", id)
+	}
+	clean := filepath.Clean(filepath.FromSlash(rel))
+	if rel == "" || filepath.IsAbs(clean) || clean == "." || strings.HasPrefix(clean, "..") {
+		return "", fmt.Errorf("bad run file path %q", rel)
+	}
+	return filepath.Join(d.Root, "runs", id, clean), nil
+}
+
+// RunPath is a run file's location.
+func (d Dir) RunPath(id, rel string) string {
+	p, err := d.runFile(id, rel)
+	if err != nil {
+		return filepath.Join(d.Root, "runs", id)
+	}
+	return p
+}
+
+// CreateRun makes a run directory with the next free ID for the date.
+func (d Dir) CreateRun(date string, runYML func(id string) []byte) (string, error) {
+	runs := filepath.Join(d.Root, "runs")
+	if err := os.MkdirAll(runs, 0o755); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return "", err
+	for n := 1; ; n++ {
+		id := fmt.Sprintf("%s-%d", date, n)
+		if !runID.MatchString(id) {
+			return "", fmt.Errorf("%q is not a date of the form YYYYMMDD", date)
+		}
+		err := os.Mkdir(filepath.Join(runs, id), 0o755)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return id, d.WriteRun(id, "run.yml", runYML(id))
 	}
-	return Written, nil
+}
+
+// ReadRun reads a run file.
+func (d Dir) ReadRun(id, rel string) ([]byte, error) {
+	p, err := d.runFile(id, rel)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(p)
+}
+
+// WriteRun replaces a run file atomically. The run must exist.
+func (d Dir) WriteRun(id, rel string, data []byte) error {
+	p, err := d.runFile(id, rel)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(d.Root, "runs", id)); err != nil {
+		return fmt.Errorf("run %s: %w", id, err)
+	}
+	return writeAtomic(p, data)
+}
+
+// AppendRun appends to a run file, creating it if need be.
+func (d Dir) AppendRun(id, rel string, data []byte) error {
+	p, err := d.runFile(id, rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }

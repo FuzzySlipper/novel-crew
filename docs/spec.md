@@ -5,8 +5,8 @@ design conversation. Amended 2026-11-26 to fix what code has to decide
 before the first milestone: the typed form of `changes`, the split between
 story time (the timeline of events) and reading order (the outline), the
 split between the compiled packet and the continuity tail, the writer's
-output, invention triage, findings, and `run.yml`. `novelist lint` and
-`novelist state` and `novelist compile` are built.
+output, invention triage, findings, and `run.yml`. `novelist lint`,
+`novelist state`, `compile`, `run` and `write` are built.
 
 ## What it is
 
@@ -451,34 +451,45 @@ can go in parallel.
 
 ### Writer output
 
-The writer answers in exactly this shape:
+The writer's system prompt is the run's versioned writer prompt
+(`prompts/writer/v1.md`, embedded in `novelist`), and its message is the
+packet body followed by the continuity tail. It answers in exactly this
+shape:
 
 ```
 <prose>
-The scene's prose, in Markdown, with no heading.
+The scene's prose, as plain paragraphs, with no title or headings.
 </prose>
 <inventions>
-- what: "The harbourmaster is called Osk."
-  kind: name
-  passage: "Osk waved them through the gate"
-  why: "The packet has a harbourmaster but does not name them."
-  page: harbour-gate
+[
+  {"what": "The harbourmaster is called Osk.", "kind": "name",
+   "passage": "\"Through you go,\" said Osk", "why": "The packet does not name the harbourmaster.",
+   "page": "harbour-gate"}
+]
 </inventions>
 ```
 
+The ledger is a JSON array. Passages quote prose full of dialogue, and models
+escape quotes in JSON far more reliably than they quote YAML by hand: in the
+first smoke run every hand-quoted YAML ledger broke on a line of dialogue.
 `kind` is one of `name`, `object`, `place_detail`, `motive`, `event`, `fact`
 or `other`. `passage` is quoted from the prose. `page` is optional: the canon
 page the writer thinks should hold the answer. A scene with no inventions
-gives `[]`.
+gives `[]`. Wording (sentences, dialogue lines, small actions within a beat)
+is the writer's own and is not an invention; anything new about the story's
+world is, even inside the latitude.
 
 Code checks the answer. It must have both parts and nothing but whitespace
-outside them, and the ledger must parse. If it does not, the writer is asked
-once more, with the errors; a second failure fails the scene, and because the
-next scene needs this one's tail, the run stops there. `novelist write RUN
---scenes` resumes it. An entry whose `passage` is not in the prose
-(whitespace normalised) is kept, marked `unanchored`, and counted in the
-report. Code numbers the entries (`inv-1`, `inv-2`, …) in
-`inventions/<scene>.yml`, so triage and reports can name them.
+outside them, the prose must be non-empty with no heading, and every ledger
+entry must have `what`, a known `kind`, `passage` and `why`. If it fails, the
+writer is asked once more, with the problems listed; a second failure fails
+the scene, and because the next scene needs this one's tail, the run stops
+there. `novelist write BOOK RUN` resumes it. Every raw answer is kept in
+`attempts/<scene>-<n>.txt`. An entry whose `passage` is not in the prose
+(ignoring differences of whitespace, and quote marks at the passage's ends)
+is kept, marked `unanchored`, and counted in the report. Code numbers the
+entries (`inv-1`, `inv-2`, …) in `inventions/<scene>.yml`, so triage and
+reports can name them.
 
 ## Checking
 
@@ -574,7 +585,8 @@ A run is a configuration plus its results:
 ```
 <store>/runs/<run-id>/
   run.yml            canon commit, compiler version, models and settings per role, scenes
-  packets/<scene>.md packet as the writer received it, continuity tail included
+  packets/<scene>.md the writer's message: packet body and continuity tail, exactly as sent
+  attempts/<scene>-<n>.txt  every raw writer answer
   prose/<scene>.md
   inventions/<scene>.yml
   triage/<scene>.yml
@@ -590,14 +602,15 @@ repository.
 ### run.yml
 
 ```yaml
-id: 20261126-1              # assigned by novelist from the injected clock
+id: 20261126-1              # assigned by novelist: the date, then the next free number
 book: lantern-road
 canon: {commit: 3f2a9c1…}
 compiler: 1                 # packet format version
 scenes: [s01, s02, s03]     # in reading order
-tail_words: 400
+tail_words: 400             # default 400
+created: "2026-11-26T12:00:00Z"
 roles:
-  writer: {runner: claude, model: …, settings: {…}, prompt: writer/v1}
+  writer: {runner: claude, model: haiku, settings: {effort: low}, prompt: writer/v1, prompt_sha256: …}
   checkers:
     spec:       {runner: codex, model: …, settings: {…}, prompt: check/spec/v1}
     continuity: {runner: codex, model: …, settings: {…}, prompt: check/continuity/v1}
@@ -605,9 +618,24 @@ roles:
   trimmer: {runner: …, model: …, settings: {…}, prompt: trim/v1}
 ```
 
-`novelist run --config` takes the same file without `id`, which novelist
-assigns, and with `canon.commit` optional, defaulting to the canon
-repository's `HEAD`. A run records the resolved commit, never a branch name.
+`novelist run --config` takes the same file without `id`, `compiler`,
+`created` and `prompt_sha256`, which novelist fills in; with `book` optional;
+with `canon.commit` optional, defaulting to the canon repository's `HEAD`; and
+with `scenes` as IDs or ranges (`scenes: s01..s06`), defaulting to the whole
+outline. A run records the resolved commit, never a branch name, and the
+SHA-256 of each prompt it uses: `write` refuses a prompt that has changed
+since, because prompts are never edited once used. Unknown fields are
+errors.
+
+The continuity tail comes from the previous scene in reading order, cut from
+this run's prose. When that scene is not part of the run, the scene has no
+tail and its message says so; when it is part of the run but not written
+yet, the scene waits.
+
+Each model call appends a line to `usage.jsonl`: time, role, scene, attempt,
+runner, model, input tokens (all of them, cached or not), output tokens,
+cache read and cache write tokens, cost in US dollars where known, duration,
+and whether it succeeded.
 
 ### Triage
 
@@ -691,18 +719,18 @@ One Go command, `novelist`:
 
 ```
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
-novelist write   RUN  [--scenes RANGE]                 run the writer
-novelist check   RUN  [--checkers LIST]                run checkers
-novelist trim    RUN  [--scenes RANGE]                 trim marked sentences, re-check
-novelist run     BOOK --config FILE                    compile, write, check, trim in order
-novelist report  RUN  [--against RUN]                  counts, inventions, cost, comparison
+novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
+novelist check   BOOK RUN [--checkers LIST]           run checkers
+novelist trim    BOOK RUN [--scenes RANGE]            trim marked sentences, re-check
+novelist run     BOOK --config FILE [--scenes RANGE]  make a run: compile, write, check, trim in order
+novelist report  BOOK RUN [--against RUN]             counts, inventions, cost, comparison
 novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
-novelist route   RUN                                   send findings to owning seats
+novelist route   BOOK RUN                             send findings to owning seats
 novelist lint    BOOK                                  canon checks: references, order, changes against derived state
 ```
 
 `BOOK` names a book in novelist's configuration, which gives its canon
-repository and its store. `RUN` is a run ID within that store. `RANGE` is a
+repository and its store. `RUN` is a run ID within that book's store. `RANGE` is a
 comma-separated list of scene IDs and inclusive ranges in reading order
 (`s01,s03..s07`). `state --at` takes a scene or an event and gives the
 state at its start (for a scene, the start of the earliest event it shows),
@@ -799,9 +827,19 @@ lint checks everything else about the repository.
   decisions in a service package, storage behind an interface, constructor
   injection, typed configuration.
 - **Models behind one interface.** Each role (writer, checker, trimmer) names
-  a model and settings in the run's config. The first implementation calls
-  harnesses headlessly (`claude -p`, `codex exec`) or a provider API, and
-  records tokens and cost per call.
+  a runner, a model and settings in the run's config. Runners call harnesses
+  headlessly in an empty working directory, so no project context leaks in:
+  - `claude` runs `claude -p --output-format json` with the role's prompt as
+    the system prompt, and tools, MCP servers, slash commands and session
+    persistence off. Settings: `effort`, and `bare` (`--bare`, which needs
+    `ANTHROPIC_API_KEY`). Its JSON reports tokens and cost. Without
+    `bare`, the user's own `CLAUDE.md` instructions can still be loaded.
+  - `codex` runs `codex exec --json` in a read-only sandbox, with the prompt
+    and message together on stdin. Settings: `reasoning_effort`, and
+    `price_in`, `price_cached_in` and `price_out` (dollars per million
+    tokens), because codex reports tokens but not cost. Codex adds about
+    20,000 tokens of its own context to every call.
+  An unknown setting is an error. A provider API runner can come later.
 - **Mechanical before model.** Anything code can decide (lint, derived state,
   length, counts) is code. Models are used only for judgement.
 - **Prompts are files** in this repository, versioned, and named in `run.yml`.
@@ -831,8 +869,8 @@ second, crew integration only once the method holds.
 | 0. Spec | What code has to decide: the `changes` vocabulary, the timeline and events, the packet and continuity tail split, writer output, findings, triage, `run.yml`. | Approval. | Done, 2026-11-26. |
 | 1. Canon, lint, state | Canon parsing; git, working-tree and in-memory stores; derivation over the timeline with contradiction and recall checks; `novelist lint` and `novelist state`; the `salt-ledger` fixture. | Nothing. | Done, 2026-11-26. |
 | 2. Compile | Deterministic packets in the book store's packet cache, which refuses to replace a packet with different bytes; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden packets for the fixture; `novelist compile`. Lint gained the checks compile relies on (voice notes, the style page's register sections, broken links). | A store location per book in the configuration (`store:`). | Done, 2026-11-26. |
-| 3. Models and write | The runner interface (`claude -p`, `codex exec`, a scripted fake), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist write`. | The cheap writer model. | Next. |
-| 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; triage files and their checks; `novelist check`, `report --against` and `run`. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | |
+| 3. Models and write | The runner interface (`claude -p`, `codex exec`, scripted fakes), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist run` and `novelist write`. Smoke-tested on the fixture with `claude` and `haiku`: about half a cent a scene. | The cheap writer model to calibrate with (anything `claude` or `codex` can run). | Done, 2026-11-26. |
+| 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; triage files and their checks; `novelist check`, `report --against` and `run`. | Next. |
 | 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The canon location decision (a or b), and the novella canon itself, written with planner sessions. | |
 
 The novella canon is the longest task and depends only on phase 1, so it can

@@ -149,6 +149,17 @@ func Compile(b *canon.Book, d *state.Derivation, book, sceneID string) (*Packet,
 	return pk, nil
 }
 
+// Body returns a packet's body: what the writer reads, without the header.
+func Body(text []byte) string {
+	s := string(text)
+	if strings.HasPrefix(s, "---\n") {
+		if i := strings.Index(s[4:], "\n---\n"); i >= 0 {
+			return strings.TrimLeft(s[4+i+5:], "\n")
+		}
+	}
+	return s
+}
+
 func (p *Packet) header() string {
 	var h strings.Builder
 	h.WriteString("---\n")

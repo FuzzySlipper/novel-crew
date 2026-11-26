@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a217c7-5692-7071-9c54-52f8d8295223"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Codex is ignoring 1 unrecognized configuration setting."}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"<prose>Hi.</prose><inventions>[]</inventions>"}}
+{"type":"turn.completed","usage":{"input_tokens":20974,"cached_input_tokens":8064,"cache_write_input_tokens":0,"output_tokens":20,"reasoning_output_tokens":0}}
