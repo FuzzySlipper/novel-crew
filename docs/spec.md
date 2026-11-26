@@ -972,7 +972,6 @@ honest while it is drafted.
 - Which reference novel or novels set the polish targets.
 - Which model does the gold run. For cheap runs Patch named `haiku` and
   `sonnet` through `claude`; for trying other harnesses, codex's newest
-  model (`terra`), agy with `hydrogen`, and dsh with `ds flash` (the agy and
-  dsh runners are not built yet).
+  model (`terra`), agy with `hydrogen`, and dsh with `ds flash`.
 - Whether the gold run also writes in reading order, or in parallel by chapter
   with a continuity pass at the joins.
