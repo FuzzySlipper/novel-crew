@@ -21,6 +21,9 @@ import (
 
 const usage = `usage: novelist COMMAND ...
 
+  new     BOOK --canon DIR --store DIR [--title TITLE] [--format text|json]
+          make a book: a committed canon repository, a store, and its entry
+          in the configuration
   lint    BOOK [--canon REV | --worktree] [--format text|json] [--fail-on SEVERITY]
           canon checks: references, order, changes against derived state
   compile BOOK [--canon REV] [--scenes RANGE] [--format text|json]
@@ -83,6 +86,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return exitOK
 	}
 	switch cmd := args[0]; {
+	case cmd == "new":
+		return e.newBook(ctx, args[1:])
 	case cmd == "lint":
 		return e.lint(ctx, args[1:])
 	case cmd == "state":
@@ -160,6 +165,55 @@ func (e env) service() (*service.Service, int) {
 		return nil, exitRead
 	}
 	return service.New(cfg, e.deps), exitOK
+}
+
+func (e env) newBook(ctx context.Context, args []string) int {
+	fs := e.flagSet("new")
+	canonDir := fs.String("canon", "", "directory for the new canon repository (missing or empty)")
+	storeDir := fs.String("store", "", "directory for the book's store (missing or empty)")
+	title := fs.String("title", "", "the book's title (default: from its name)")
+	format := fs.String("format", "text", "output format: text or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 1 || *canonDir == "" || *storeDir == "" {
+		fmt.Fprintln(e.stderr, "novelist new: want BOOK --canon DIR --store DIR")
+		return exitUsage
+	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist new: --format must be text or json, not %q\n", *format)
+		return exitUsage
+	}
+	path, err := config.Path(e.getenv)
+	if err != nil {
+		fmt.Fprintln(e.stderr, "novelist:", err)
+		return exitRead
+	}
+	cfg := config.Config{}
+	if _, err := os.Stat(path); err == nil {
+		if cfg, err = config.Load(path); err != nil {
+			fmt.Fprintln(e.stderr, "novelist:", err)
+			return exitRead
+		}
+	}
+	res, err := service.New(cfg, e.deps).NewBook(ctx, path, positional[0], *title, *canonDir, *storeDir)
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, res)
+		return exitOK
+	}
+	fmt.Fprintf(e.stdout, "made %s (%s)\n", res.Book, res.Title)
+	fmt.Fprintf(e.stdout, "  canon   %s, committed as %s\n", res.Canon, short(res.Commit))
+	fmt.Fprintf(e.stdout, "  store   %s\n", res.Store)
+	fmt.Fprintf(e.stdout, "  config  %s\n", res.Config)
+	for _, f := range res.Findings {
+		fmt.Fprintln(e.stdout, "  "+f.String())
+	}
+	fmt.Fprintf(e.stdout, "Write pages under %s/wiki, then: novelist lint %s --worktree\n", res.Canon, res.Book)
+	return exitOK
 }
 
 func (e env) fail(err error) int {

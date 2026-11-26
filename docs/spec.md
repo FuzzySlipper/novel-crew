@@ -6,7 +6,7 @@ before the first milestone: the typed form of `changes`, the split between
 story time (the timeline of events) and reading order (the outline), the
 split between the compiled packet and the continuity tail, the writer's
 output, invention triage, findings, and `run.yml`. `novelist lint`,
-`novelist state`, `compile`, `run`, `write`, `check` and `report` are built.
+`novelist new`, `state`, `compile`, `run`, `write`, `check` and `report` are built.
 
 ## What it is
 
@@ -79,6 +79,16 @@ and wrong for canon, where a merge silently changes the book, and fictional
 facts would turn up in research searches. A repository per book keeps
 den-wiki's format and tools but has its own writers and no librarian. Like
 runs, it lives outside this repository; `books.yml` names it.
+
+`novelist new BOOK --canon DIR --store DIR [--title TITLE]` makes a book. It
+lays out den-wiki's content template (an embedded copy, which a test keeps
+identical to den-wiki's) with novel-crew's taxonomy, canon rules for the
+`wiki/` zone, a canon page template, and starter outline, timeline and style
+pages (the style page with placeholder budgets). It records the start in a
+trail, commits it all with `(trail:<book>-canon-start)` as den-wiki's commit
+convention asks, makes the store, and adds the book to `books.yml`, keeping
+the rest of that file. Both directories must be missing or empty. The new
+canon passes `novelist lint` and `den-wiki lint` as it stands.
 
 The rejected alternative was a namespace inside den-wiki
 (`wiki/novel-<book>/…`) excluded from librarian curation: simpler to start,
@@ -786,6 +796,7 @@ decisions on the board.
 One Go command, `novelist`:
 
 ```
+novelist new     BOOK --canon DIR --store DIR [--title TITLE]   make a book: canon repository, store, config entry
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
 novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
 novelist check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE]   run checkers
@@ -960,7 +971,7 @@ second, crew integration only once the method holds.
 | 2. Compile | Deterministic packets in the book store's packet cache, which refuses to replace a packet with different bytes; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden packets for the fixture; `novelist compile`. Lint gained the checks compile relies on (voice notes, the style page's register sections, broken links). | A store location per book in the configuration (`store:`). | Done, 2026-11-26. |
 | 3. Models and write | The runner interface (`claude -p`, `codex exec`, scripted fakes), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist run` and `novelist write`. Smoke-tested on the fixture with `claude` and `haiku`: about half a cent a scene. | The cheap writer model to calibrate with (anything `claude` or `codex` can run). | Done, 2026-11-26. |
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
-| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository. | Next. |
+| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). | Next. |
 
 The novella canon is the longest task and depends only on phase 1, so it can
 be written alongside phases 2 to 4: `novelist lint --worktree` keeps it

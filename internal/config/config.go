@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -104,4 +105,85 @@ func (c Config) names() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// AddBook adds a book to the configuration file at path, creating the file
+// if it does not exist, and keeping the rest of the file, comments included.
+// A book of the same name is an error.
+func AddBook(path, name string, b Book) error {
+	if !bookName.MatchString(name) {
+		return fmt.Errorf("book name %q is not a lowercase slug", name)
+	}
+	var doc yaml.Node
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	default:
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	if len(doc.Content) == 0 {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return fmt.Errorf("%s is not a mapping", path)
+	}
+	var books *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "books" {
+			books = root.Content[i+1]
+		}
+	}
+	if books == nil || books.Kind == yaml.ScalarNode && books.Tag == "!!null" {
+		if books == nil {
+			books = &yaml.Node{Kind: yaml.MappingNode}
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "books"}, books)
+		} else {
+			*books = yaml.Node{Kind: yaml.MappingNode}
+		}
+	}
+	if books.Kind != yaml.MappingNode {
+		return fmt.Errorf("%s: books is not a mapping", path)
+	}
+	for i := 0; i+1 < len(books.Content); i += 2 {
+		if books.Content[i].Value == name {
+			return fmt.Errorf("%s already has a book named %s", path, name)
+		}
+	}
+	str := func(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: v} }
+	entry := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{str("canon"), str(b.Canon)}}
+	if b.Store != "" {
+		entry.Content = append(entry.Content, str("store"), str(b.Store))
+	}
+	books.Content = append(books.Content, str(name), entry)
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return err
+	}
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".books-*.yml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(buf.Bytes()); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

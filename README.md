@@ -7,6 +7,6 @@ repeatedly, to find where it is thin and to calibrate it. A state-of-the-art
 model writes the final pass. Coordination between the models goes through the
 crew messaging fabric and crew-board.
 
-Status: `novelist lint`, `state`, `compile`, `run`, `write`, `check` and `report` are built over a
+Status: `novelist new`, `lint`, `state`, `compile`, `run`, `write`, `check` and `report` are built over a
 den-wiki-format canon. The design is [`docs/spec.md`](docs/spec.md); a small
 fixture canon for the tests is in `testdata/salt-ledger`.

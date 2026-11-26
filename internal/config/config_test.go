@@ -70,3 +70,35 @@ func TestPath(t *testing.T) {
 		t.Error("no HOME: want an error")
 	}
 }
+
+func TestAddBook(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "books.yml")
+	if err := config.AddBook(path, "first", config.Book{Canon: "/c1", Store: "/s1"}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(path, []byte("# my books\nbooks:\n  first: # the first one\n    canon: /c1\n    store: /s1\n"), 0o644)
+	if err := config.AddBook(path, "second", config.Book{Canon: "/c2", Store: "/s2"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	for _, want := range []string{"# my books", "# the first one", "second:\n    canon: /c2\n    store: /s2"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("file lacks %q:\n%s", want, data)
+		}
+	}
+	cfg, err := config.Load(path)
+	if err != nil || len(cfg.Books) != 2 || cfg.Books["second"].Store != "/s2" {
+		t.Errorf("loaded %+v, %v", cfg, err)
+	}
+	if err := config.AddBook(path, "second", config.Book{Canon: "/x"}); err == nil {
+		t.Error("a duplicate book should fail")
+	}
+	if err := config.AddBook(path, "Bad_Name", config.Book{Canon: "/x"}); err == nil {
+		t.Error("a bad name should fail")
+	}
+	empty := filepath.Join(t.TempDir(), "books.yml")
+	os.WriteFile(empty, []byte("books:\n"), 0o644)
+	if err := config.AddBook(empty, "one", config.Book{Canon: "/c"}); err != nil {
+		t.Errorf("null books: %v", err)
+	}
+}

@@ -58,7 +58,7 @@ func newHarness(t *testing.T) *harness {
 				switch b.Name {
 				case "broken":
 					return canontest.AtCommit{Store: broken, Rev: "0123456789abcdef0123456789abcdef01234567"}
-				case "salt-git":
+				case "salt-git", "fresh":
 					return canon.GitStore{Dir: b.Canon}
 				}
 				return canon.DirStore{Dir: b.Canon}

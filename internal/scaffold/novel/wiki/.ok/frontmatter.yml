@@ -1,0 +1,15 @@
+zone: wiki
+description: "Canon for {{.Title}}: one page per concept, the solved book. Every page has a stable id; frontmatter refers to pages, facts and items by id. Edit in place; there is no librarian, so nothing is merged or renamed by curation. Story order is the timeline page, reading order the outline page. Prose is never edited to fix a fact: fix canon and re-run the scene. Run novelist lint {{.Book}} --worktree before committing. Commits carry (trail:<slug>)."
+mutability: Edited in place by the book's writers and seats. git keeps every version; trails/ holds the reasons.
+rules:
+  - Page types are novel-crew's canon types (taxonomy.yml) - world, character, place, arc, event, scene, style, timeline, outline. Their fields are in novel-crew's docs/spec.md.
+  - Every page has an id - a lowercase slug, unique in the book, never reused and never changed when the file moves. Frontmatter refers to pages, facts, items and injuries by id.
+  - Facts and items are declared once, under facts or items on the page they belong to.
+  - Character state is derived from starting state and the changes of every event before it on the timeline; never write state by hand.
+  - The timeline page is story order and the final say; the outline page is reading order only.
+  - Filenames are lowercase slugs that say what the page is about. No dates, SHAs, -v2, -final, -new, -updated or -old.
+  - Frontmatter follows schemas/wiki-page.schema.json as well (type, title, tags, curation, updated).
+  - Every commit that changes wiki/ carries (trail:<slug>) in its subject.
+  - index.md files are generated. Do not edit them.
+template: page
+contract: FuzzySlipper/novel-crew docs/spec.md and FuzzySlipper/den-wiki docs/content-contract.md

@@ -263,3 +263,20 @@ func (g GitStore) Descends(ctx context.Context, commit, ancestor string) (bool, 
 	}
 	return false, fmt.Errorf("checking %s against %s: %w", commit, ancestor, err)
 }
+
+// InitRepo makes dir a git repository on branch main, commits everything in
+// it with the given message (as the user's own git identity), and returns
+// the commit.
+func InitRepo(ctx context.Context, dir, message string) (string, error) {
+	g := GitStore{Dir: dir}
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", message}} {
+		if _, err := g.git(ctx, nil, args...); err != nil {
+			return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)
+		}
+	}
+	out, err := g.git(ctx, nil, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
