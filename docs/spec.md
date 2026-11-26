@@ -780,6 +780,24 @@ The method holds if inventions outside latitude drop to near zero within
 those runs. Only then: the remaining checkers, the trimmer, seats and routing,
 and a state-of-the-art sample.
 
+### Implementation phases
+
+The milestone is built in this order: deterministic code first, models
+second, crew integration only once the method holds.
+
+| Phase | Builds | Needs from Patch | Status |
+| --- | --- | --- | --- |
+| 0. Spec | What code has to decide: the `changes` vocabulary, the timeline and events, the packet and continuity tail split, writer output, findings, triage, `run.yml`. | Approval. | Done, 2026-11-26. |
+| 1. Canon, lint, state | Canon parsing; git, working-tree and in-memory stores; derivation over the timeline with contradiction and recall checks; `novelist lint` and `novelist state`; the `salt-ledger` fixture. | Nothing. | Done, 2026-11-26. |
+| 2. Compile | Deterministic packets in the book store's packet cache; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden tests that fail when output changes without a format version bump. | A store location per book in the configuration. | Next. |
+| 3. Models and write | The runner interface (`claude -p`, `codex exec`, a scripted fake), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist write`. | The cheap writer model. | |
+| 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; triage files and their checks; `novelist check`, `report --against` and `run`. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | |
+| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The canon location decision (a or b), and the novella canon itself, written with planner sessions. | |
+
+The novella canon is the longest task and depends only on phase 1, so it can
+be written alongside phases 2 to 4: `novelist lint --worktree` keeps it
+honest while it is drafted.
+
 ## Open questions
 
 - Where canon lives: option (a) or (b) above.
