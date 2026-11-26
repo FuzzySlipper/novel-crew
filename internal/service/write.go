@@ -138,6 +138,7 @@ func (s *Service) Run(ctx context.Context, bookName string, configData []byte, r
 	if err != nil {
 		return report, err
 	}
+	s.note(Event{Run: id, Text: fmt.Sprintf("made run %s: %d scenes at canon %s, writer %s %s", id, len(cfg.Scenes), shortRev(cfg.Canon.Commit), cfg.Roles.Writer.Runner, cfg.Roles.Writer.Model)})
 	w, err := s.Write(ctx, bookName, id, "")
 	report.Write = &w
 	if err != nil || w.Failed() {
@@ -208,12 +209,19 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 	allCosts := true
 	var total float64
 	for _, scene := range targets {
+		if ctx.Err() != nil {
+			report.Stopped = "cancelled before " + scene
+			s.note(Event{Run: runID, Text: report.Stopped})
+			break
+		}
 		result := WriteResult{Scene: scene}
 		if _, err := store.ReadRun(runID, "prose/"+scene+".md"); err == nil {
 			result.Status = Skipped
 			report.Scenes = append(report.Scenes, result)
+			s.note(Event{Run: runID, Scene: scene, Text: scene + " is already written"})
 			continue
 		}
+		s.note(Event{Run: runID, Scene: scene, Text: "writing " + scene})
 		tail, err := w.tail(scene, previous[scene], inRun)
 		if err == nil {
 			err = w.write(ctx, scene, packet.Body(c.packets[scene].Text), tail, &result)
@@ -228,8 +236,10 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 			result.Status, result.Error = Failed, err.Error()
 			report.Scenes[len(report.Scenes)-1] = result
 			report.Stopped = fmt.Sprintf("%s failed, so the scenes after it were not written: %v", scene, err)
+			s.note(Event{Run: runID, Scene: scene, Text: report.Stopped})
 			break
 		}
+		s.note(Event{Run: runID, Scene: scene, Text: fmt.Sprintf("%s written: %d words, %d inventions, %d attempt(s), %s", scene, result.Words, result.Inventions, result.Attempts, costText(result.CostUSD))})
 	}
 	if allCosts {
 		report.CostUSD = &total
@@ -313,6 +323,9 @@ func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.
 		}
 		out, problems := writer.Parse(resp.Text)
 		if problems != nil {
+			if attempt == 1 {
+				w.s.note(Event{Run: id, Scene: scene, Text: scene + ": the answer was unusable (" + strings.Join(problems, "; ") + "), asking once more"})
+			}
 			if attempt == 2 {
 				return fmt.Errorf("the answer was unusable twice: %s", strings.Join(problems, "; "))
 			}
@@ -332,4 +345,18 @@ func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.
 		return nil
 	}
 	return nil
+}
+
+func shortRev(rev string) string {
+	if len(rev) > 12 {
+		return rev[:12]
+	}
+	return rev
+}
+
+func costText(c *float64) string {
+	if c == nil {
+		return "cost unknown"
+	}
+	return fmt.Sprintf("$%.4f", *c)
 }

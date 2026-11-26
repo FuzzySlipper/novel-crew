@@ -34,11 +34,12 @@ type Server struct {
 	load  Loader
 	pages map[string]*template.Template
 	log   *log.Logger
+	jobs  *Jobs
 }
 
-// New parses the templates.
-func New(load Loader, logger *log.Logger) (*Server, error) {
-	s := &Server{load: load, pages: map[string]*template.Template{}, log: logger}
+// New parses the templates. Jobs started from the pages run on jobs.
+func New(load Loader, logger *log.Logger, jobs *Jobs) (*Server, error) {
+	s := &Server{load: load, pages: map[string]*template.Template{}, log: logger, jobs: jobs}
 	names, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -70,6 +71,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /b/{book}/run/{run}/scene/{scene}", s.runScene)
 	mux.HandleFunc("POST /b/{book}/run/{run}/scene/{scene}/triage", s.saveTriage)
 	mux.HandleFunc("GET /b/{book}/compare/{scene}", s.compare)
+	mux.HandleFunc("GET /b/{book}/new-runs", s.newRun)
+	mux.HandleFunc("POST /b/{book}/runs", s.startRuns)
+	mux.HandleFunc("POST /b/{book}/run/{run}/write", s.writeRun)
+	mux.HandleFunc("POST /b/{book}/run/{run}/check", s.checkRun)
+	mux.HandleFunc("GET /jobs", s.jobList)
+	mux.HandleFunc("GET /jobs/{id}", s.job)
+	mux.HandleFunc("GET /jobs/{id}/status", s.jobStatus)
+	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
 	return mux
 }
 
@@ -160,7 +169,7 @@ func (s *Server) book(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "book", page{Title: book, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book), Data: v})
+	s.render(w, "book", page{Title: book, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book), Data: bookPage{CanonView: v, Jobs: s.jobs.List(book)}})
 }
 
 func (s *Server) character(w http.ResponseWriter, r *http.Request) {
@@ -191,12 +200,20 @@ func (s *Server) packet(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "packet", page{Title: "Packet for " + scene, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: "packet " + scene}), Data: v})
 }
 
+type bookPage struct {
+	service.CanonView
+	Jobs []Job
+}
+
 type runPage struct {
 	Report  any
 	Against any
 	Runs    []service.RunSummary
 	Run     string
 	Other   string
+	// This is the run's own summary, for the write and check buttons.
+	This service.RunSummary
+	Jobs []Job
 }
 
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +229,18 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	}
 	runs, _ := svc.Runs(book)
 	data := runPage{Report: rep, Runs: runs, Run: run, Other: against}
+	for _, rs := range runs {
+		if rs.ID == run {
+			data.This = rs
+		}
+	}
+	for _, j := range s.jobs.List(book) {
+		for _, jr := range j.Runs {
+			if jr == run {
+				data.Jobs = append(data.Jobs, j)
+			}
+		}
+	}
 	if other != nil {
 		data.Against = *other
 	}
@@ -313,16 +342,11 @@ func sameOrigin(r *http.Request) bool {
 }
 
 func (s *Server) saveTriage(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
-		http.Error(w, "triage can only be saved from novelist's own pages", http.StatusForbidden)
+	if !s.posted(w, r) {
 		return
 	}
 	svc := s.svc(w)
 	if svc == nil {
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	book, run, scene := r.PathValue("book"), r.PathValue("run"), r.PathValue("scene")

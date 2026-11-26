@@ -94,3 +94,20 @@ label.by { display: block; margin: 0.3rem 0 0.6rem; }
 input, select { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.4rem; }
 details { margin-top: 1.2rem; }
 summary { cursor: pointer; color: var(--accent); }
+.jobs-link { margin-left: auto; }
+a.button, .actions button, form.newrun button { display: inline-block; padding: 0.3rem 0.9rem; background: var(--accent); color: var(--bg); border: none; border-radius: 4px; cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: 500; }
+a.button:hover { text-decoration: none; opacity: 0.9; }
+h2 a.button { margin-left: 0.8rem; font-size: 0.8rem; }
+button.danger { background: var(--error); color: var(--bg); border: none; border-radius: 4px; padding: 0.3rem 0.9rem; cursor: pointer; font: inherit; }
+.actions { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 0.8rem 0; }
+.actions form { display: flex; gap: 0.6rem; align-items: center; }
+.running { color: var(--warning); }
+form.newrun fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; }
+form.newrun .fields { display: flex; gap: 1.5rem; flex-wrap: wrap; margin: 0.8rem 0; }
+form.newrun textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; }
+form.newrun > label, form.newrun > button { display: block; margin: 0.8rem 0; }
+ol.log { list-style: none; padding: 0.8rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-family: ui-monospace, monospace; font-size: 0.85rem; max-height: 70vh; overflow: auto; }
+ol.log li { padding: 0.1rem 0; }
+.badge.state-running { color: var(--warning); border-color: var(--warning); }
+.badge.state-done { color: var(--good); border-color: var(--good); }
+.badge.state-failed, .badge.state-cancelled { color: var(--error); border-color: var(--error); }

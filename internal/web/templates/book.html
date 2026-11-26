@@ -50,7 +50,8 @@
 <ul class="plain">{{range $v.Places}}<li>{{.Title}} <code class="dim">{{.ID}}</code></li>{{else}}<li class="dim">none yet</li>{{end}}</ul>
 </section>
 <section>
-<h2>Runs</h2>
+<h2>Runs <a class="button" href="/b/{{$p.Book}}/new-runs">Start runs</a></h2>
+{{range $v.Jobs}}{{if eq .State "running"}}<p class="running">Running: <a href="/jobs/{{.ID}}">{{.Title}}</a></p>{{end}}{{end}}
 {{if $v.Runs}}
 <table>
 <thead><tr><th>Run</th><th>Writer</th><th class="num">Written</th><th>Canon</th><th>Made</th></tr></thead>

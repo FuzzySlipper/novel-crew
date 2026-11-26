@@ -840,8 +840,35 @@ network. A form posted from another site is refused.
 | Compare | One scene's prose from two runs side by side, for bake-offs. |
 
 Triage saved from the pages is the same `triage/<scene>.yml` a person would
-write; a verdict cleared in the form leaves the invention untriaged. The
-pages do not start runs or checks, which cost money and take minutes.
+write; a verdict cleared in the form leaves the invention untriaged.
+
+#### Jobs
+
+The pages can also start the work that costs money and takes minutes, as
+jobs. A job runs in the server and calls the same service as `novelist run`,
+`write` and `check`, so what it makes is an ordinary run in the book's store.
+
+- **Start runs** (from a book's page) picks one or more writers from presets
+  (`claude` with `haiku` or `sonnet`, `codex` with `gpt-6.1-terra`, `agy`
+  with `gemini-4-hydrogen`, `dsh` with `deepseek-flash`), optionally the
+  `spec`, `continuity` and `polish` checkers on `claude` with `haiku`, a
+  scene range and a canon commit; or takes a run config as YAML. Each writer
+  makes its own run over the same scenes and commit, one after another, so
+  several writers make a bake-off. Each run is checked if asked, and gets
+  its `report.md`.
+- **Write the unwritten scenes** (from a run's page) resumes a run that
+  stopped or was cancelled.
+- **Run checkers** (from a run's page) checks a run, first adding the three
+  checkers on `claude` with `haiku` if the run has none.
+
+The service reports progress as it goes (run made, scene being written, an
+unusable answer being retried, scene written with its words, inventions and
+cost, each checker's result), and a job's page shows it live. A job can be
+cancelled: the model call in flight is stopped, and what is written stays, so
+writing resumes later. A book runs one job at a time, because two writing
+into one run would clash; a second is refused until the first ends. Jobs
+live in the server's memory and are forgotten when it restarts; their runs
+are not. Stopping the server cancels its running jobs.
 
 ### Configuration
 

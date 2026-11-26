@@ -89,13 +89,14 @@ type PeriodView struct {
 
 // RunSummary is one run in a book's store.
 type RunSummary struct {
-	ID      string
-	Created string
-	Writer  string
-	Canon   string
-	Scenes  int
-	Written int
-	Error   string
+	ID       string
+	Created  string
+	Writer   string
+	Canon    string
+	Scenes   int
+	Written  int
+	Checkers []string
+	Error    string
 }
 
 // CanonView is a book's canon at a revision, side by side in reading order
@@ -221,6 +222,7 @@ func (s *Service) Runs(bookName string) ([]RunSummary, error) {
 		}
 		sum.Created, sum.Canon, sum.Scenes = cfg.Created, cfg.Canon.Commit, len(cfg.Scenes)
 		sum.Writer = fmt.Sprintf("%s %s", cfg.Roles.Writer.Runner, cfg.Roles.Writer.Model)
+		sum.Checkers = sortedNames(cfg.Roles.Checkers)
 		for _, sc := range cfg.Scenes {
 			if _, err := store.ReadRun(id, "prose/"+sc+".md"); err == nil {
 				sum.Written++

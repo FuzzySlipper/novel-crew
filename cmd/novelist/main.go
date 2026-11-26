@@ -214,13 +214,14 @@ func (e env) serve(ctx context.Context, args []string) int {
 	} else {
 		fmt.Fprintf(e.stdout, "books from %s (read again on every request)\n", path)
 	}
+	jobs := web.NewJobs(ctx, e.deps.Clock)
 	srv, err := web.New(func() (*service.Service, error) {
 		cfg, _, err := e.loadConfig()
 		if err != nil {
 			return nil, err
 		}
 		return service.New(cfg, e.deps), nil
-	}, log.New(e.stderr, "novelist serve: ", log.LstdFlags))
+	}, log.New(e.stderr, "novelist serve: ", log.LstdFlags), jobs)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "novelist serve:", err)
 		return exitRead
@@ -245,6 +246,7 @@ func (e env) serve(ctx context.Context, args []string) int {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = hs.Shutdown(shutdown)
+	jobs.Wait() // running jobs were cancelled with ctx; their model calls are stopped
 	fmt.Fprintln(e.stdout, "stopped")
 	return exitOK
 }

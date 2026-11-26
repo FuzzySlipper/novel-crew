@@ -58,8 +58,31 @@ type Deps struct {
 
 // Service runs novelist's commands against configured books.
 type Service struct {
-	cfg  config.Config
-	deps Deps
+	cfg      config.Config
+	deps     Deps
+	progress func(Event)
+}
+
+// Event is one step of progress in a long operation (a run, a write, a
+// check), for whoever is watching it.
+type Event struct {
+	// Run is set when the event names a run, such as the one just made.
+	Run   string `json:"run,omitempty"`
+	Scene string `json:"scene,omitempty"`
+	Text  string `json:"text"`
+}
+
+// WithProgress returns a copy of the service that reports progress to f.
+func (s *Service) WithProgress(f func(Event)) *Service {
+	c := *s
+	c.progress = f
+	return &c
+}
+
+func (s *Service) note(e Event) {
+	if s.progress != nil {
+		s.progress(e)
+	}
 }
 
 // New builds a Service.

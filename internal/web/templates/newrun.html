@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$p := .}}{{$d := .Data}}
+<h1>Start runs</h1>
+{{if $d.Busy}}<p class="problem">This book already has a job running; a new one will be refused until it finishes.</p>{{end}}
+<p class="dim">Each writer you pick makes its own run over the same scenes and canon commit, so picking several is a bake-off. Runs compile, write, check (if asked) and write their report, one after another. Model calls cost money; the job page shows the cost as it goes, and can cancel.</p>
+<form method="post" action="/b/{{$p.Book}}/runs" class="newrun">
+<fieldset>
+  <legend>Writers</legend>
+  {{range $d.Presets}}<label><input type="checkbox" name="writer" value="{{.Key}}"{{if eq .Key "claude-haiku"}} checked{{end}}> {{.Label}}</label>{{end}}
+</fieldset>
+<label><input type="checkbox" name="checkers" value="1" checked> check with spec, continuity and polish (claude · haiku)</label>
+<div class="fields">
+  <label>Scenes <input name="scenes" placeholder="all" size="24"> <span class="dim small">e.g. {{if $d.Scenes}}{{index $d.Scenes 0}}{{if gt (len $d.Scenes) 1}}..{{index $d.Scenes (len (slice $d.Scenes 1))}}{{end}}{{else}}s01..s05{{end}}</span></label>
+  <label>Canon <input name="canon" placeholder="HEAD" size="24"></label>
+</div>
+<details>
+  <summary>Or give a run config of your own</summary>
+  <p class="dim small">The same YAML <code>novelist run --config</code> takes. It makes one more run, beside any writers ticked above; the scenes field above still applies.</p>
+  <textarea name="custom" rows="10" cols="80" placeholder="roles:
+  writer: {runner: claude, model: sonnet, settings: {effort: medium}, prompt: writer/v1}"></textarea>
+</details>
+<button>Start</button>
+</form>
+{{end}}

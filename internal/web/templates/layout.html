@@ -10,6 +10,7 @@
 <header class="top">
   <a href="/" class="brand">novelist</a>
   <nav class="crumbs">{{range .Crumbs}}<span class="sep">/</span>{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}{{end}}</nav>
+  <a href="/jobs" class="jobs-link">jobs</a>
 </header>
 <main>
 {{template "content" .}}

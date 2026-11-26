@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -237,6 +238,7 @@ func (s *Service) Check(ctx context.Context, bookName, runID string, names []str
 			tasks = append(tasks, task{sc, n})
 		}
 	}
+	s.note(Event{Run: runID, Text: fmt.Sprintf("checking %d scenes with %s", len(scenes), strings.Join(names, ", "))})
 	outcomes := make([]outcome, len(tasks))
 	var mu sync.Mutex // serialises usage.jsonl appends
 	sem := make(chan struct{}, checkParallel)
@@ -248,6 +250,18 @@ func (s *Service) Check(ctx context.Context, bookName, runID string, names []str
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			o := outcome{task: t}
+			defer func() {
+				text := fmt.Sprintf("%s %s: %d findings", t.scene.ID, t.checker, len(o.findings))
+				if o.err != nil {
+					text = fmt.Sprintf("%s %s failed: %v", t.scene.ID, t.checker, o.err)
+				}
+				s.note(Event{Run: runID, Scene: t.scene.ID, Text: text})
+			}()
+			if ctx.Err() != nil {
+				o.err = ctx.Err()
+				outcomes[i] = o
+				return
+			}
 			costKnown, total := true, 0.0
 			onCall := func(role check.Role) check.OnCall {
 				return func(attempt int, resp model.Response, err error) {

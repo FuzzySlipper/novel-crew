@@ -11,8 +11,9 @@ import (
 )
 
 var funcs = template.FuncMap{
-	"pair": func(p, s any) map[string]any { return map[string]any{"P": p, "S": s} },
-	"inc":  func(i int) int { return i + 1 },
+	"pair":  func(p, s any) map[string]any { return map[string]any{"P": p, "S": s} },
+	"inc":   func(i int) int { return i + 1 },
+	"minus": func(a, b int) int { return a - b },
 	"short": func(rev string) string {
 		if len(rev) > 12 && rev != canon.Worktree {
 			return rev[:12]

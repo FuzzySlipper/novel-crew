@@ -3,6 +3,18 @@
 <h1>Run {{$r.Run}}</h1>
 <p class="dim">Writer {{$r.Writer}} · canon <code>{{short $r.Canon}}</code> · packet format {{$r.Format}} · made {{$r.Created}}</p>
 {{if $r.Checkers}}<p class="dim">Checkers: {{join $r.Checkers "; "}}</p>{{end}}
+<div class="actions">
+  {{if lt $d.This.Written $d.This.Scenes}}
+  <form method="post" action="/b/{{$p.Book}}/run/{{$r.Run}}/write"><button>Write the {{minus $d.This.Scenes $d.This.Written}} unwritten scene(s)</button></form>
+  {{end}}
+  {{if $d.This.Written}}
+  <form method="post" action="/b/{{$p.Book}}/run/{{$r.Run}}/check">
+    {{if not $d.This.Checkers}}<label><input type="checkbox" name="add_checkers" value="1" checked> add spec, continuity and polish checkers (claude · haiku)</label>{{end}}
+    <button>Run checkers</button>
+  </form>
+  {{end}}
+  {{range $d.Jobs}}<span class="dim small">job <a href="/jobs/{{.ID}}">{{.ID}}</a>: {{.State}}</span>{{end}}
+</div>
 
 <section>
 <h2>Scenes</h2>

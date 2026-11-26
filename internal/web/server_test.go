@@ -47,12 +47,18 @@ func fake() model.Runner {
 
 func setup(t *testing.T) (*httptest.Server, string) {
 	t.Helper()
+	ts, store, _ := setupWith(t, fake)
+	return ts, store
+}
+
+func setupWith(t *testing.T, runner func() model.Runner) (*httptest.Server, string, *Jobs) {
+	t.Helper()
 	repo, store := canontest.GitRepo(t), t.TempDir()
 	cfg := config.Config{Books: map[string]config.Book{"salt": {Name: "salt", Canon: repo, Store: store}}}
 	svc := service.New(cfg, service.Deps{
 		Canon:   func(b config.Book) canon.Store { return canon.GitStore{Dir: b.Canon} },
 		Books:   func(b config.Book) bookstore.Store { return bookstore.Dir{Root: b.Store} },
-		Runners: func(string) (model.Runner, error) { return fake(), nil },
+		Runners: func(string) (model.Runner, error) { return runner(), nil },
 		Clock:   func() time.Time { return time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC) },
 	})
 	runCfg := "roles:\n  writer: {runner: claude, model: haiku, prompt: writer/v1}\n  checkers:\n    spec: {runner: codex, model: terra, prompt: check/spec/v1}\n"
@@ -61,13 +67,14 @@ func setup(t *testing.T) (*httptest.Server, string) {
 			t.Fatalf("run: %v %+v", err, r)
 		}
 	}
-	srv, err := New(func() (*service.Service, error) { return svc, nil }, log.New(io.Discard, "", 0))
+	jobs := NewJobs(context.Background(), time.Now)
+	srv, err := New(func() (*service.Service, error) { return svc, nil }, log.New(io.Discard, "", 0), jobs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(ts.Close)
-	return ts, store
+	t.Cleanup(func() { jobs.Wait(); ts.Close() })
+	return ts, store, jobs
 }
 
 func get(t *testing.T, ts *httptest.Server, path string, status int, wants ...string) string {
