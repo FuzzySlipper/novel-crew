@@ -23,6 +23,7 @@ import (
 type harness struct {
 	env    env
 	store  string
+	canon  string // the salt-git canon repository
 	out    *bytes.Buffer
 	err    *bytes.Buffer
 	writer *fakeWriter
@@ -33,15 +34,16 @@ func newHarness(t *testing.T) *harness {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "books.yml")
 	store := filepath.Join(dir, "store")
+	repo := canontest.GitRepo(t)
 	body := "books:\n" +
 		"  salt-ledger:\n    canon: " + canontest.Fixture() + "\n" +
-		"  salt-git:\n    canon: " + canontest.GitRepo(t) + "\n    store: " + store + "\n" +
+		"  salt-git:\n    canon: " + repo + "\n    store: " + store + "\n" +
 		"  broken:\n    canon: /nowhere\n    store: " + store + "\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	broken := canontest.Book([2]string{"s1", "changes:\n  - gives: {who: ben, item: lamp, to: ann}"})
-	h := &harness{store: store, out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+	h := &harness{store: store, canon: repo, out: &bytes.Buffer{}, err: &bytes.Buffer{}}
 	h.writer = &fakeWriter{}
 	h.env = env{
 		getenv: func(k string) string {
@@ -227,7 +229,7 @@ func TestCompile(t *testing.T) {
 	if !strings.Contains(out, "6 packets: 6 written, 0 unchanged, 0 over budget, 0 failed") {
 		t.Errorf("first compile:\n%s", out)
 	}
-	files, _ := filepath.Glob(filepath.Join(h.store, "packets", "*", "1", "*.md"))
+	files, _ := filepath.Glob(filepath.Join(h.store, "packets", "*", "2", "*.md"))
 	if len(files) != 6 {
 		t.Errorf("packet files = %v", files)
 	}
@@ -251,7 +253,7 @@ func TestCompileJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil || code != exitOK {
 		t.Fatalf("code %d, %v\n%s", code, err, out)
 	}
-	if len(r.Scenes) != 1 || r.Scenes[0].Status != "written" || r.Scenes[0].Tokens == 0 || r.Format != 1 || len(r.Canon) != 40 {
+	if len(r.Scenes) != 1 || r.Scenes[0].Status != "written" || r.Scenes[0].Tokens == 0 || r.Format != 2 || len(r.Canon) != 40 {
 		t.Errorf("report = %+v", r)
 	}
 }

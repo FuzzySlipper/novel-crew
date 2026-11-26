@@ -57,7 +57,7 @@ type Tail struct {
 func Message(packetBody string, tail Tail) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(packetBody, "\n"))
-	b.WriteString("\n\n## The end of the previous scene\n\n")
+	b.WriteString(tailHeading)
 	if tail.Text == "" {
 		b.WriteString(tail.None + "\n")
 		return b.String()
@@ -65,6 +65,18 @@ func Message(packetBody string, tail Tail) string {
 	fmt.Fprintf(&b, "The last paragraphs of %s, as written in run %s. Carry on in this voice; do not repeat it.\n\n", tail.Scene, tail.Run)
 	b.WriteString(tail.Text + "\n")
 	return b.String()
+}
+
+// tailHeading starts the continuity tail in a message.
+const tailHeading = "\n\n## The end of the previous scene\n\n"
+
+// PacketOf returns the packet body from a stored writer message, without
+// the continuity tail.
+func PacketOf(message string) string {
+	if i := strings.LastIndex(message, tailHeading); i >= 0 {
+		return message[:i]
+	}
+	return message
 }
 
 // Retry is the message for a second attempt after an unusable answer.
@@ -214,3 +226,7 @@ func Ledger(inventions []Invention) []byte {
 	}
 	return data
 }
+
+// Anchored reports whether a passage appears in prose, ignoring differences
+// of whitespace and quote marks at the passage's ends.
+func Anchored(prose, passage string) bool { return anchored(normalise(prose), passage) }

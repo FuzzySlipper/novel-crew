@@ -17,7 +17,7 @@ import (
 // Raise it whenever Compile's output could change for the same canon: the
 // packet cache refuses to replace a cached packet with different bytes, so a
 // change without a bump fails the first time an old commit is recompiled.
-const Format = 1
+const Format = 2
 
 // Tokens estimates a text's tokens by a fixed rule (a token per four
 // characters, rounded up), so budget checks are deterministic.
@@ -535,7 +535,7 @@ func (c *compiler) characters(present []string, start string) string {
 			}
 			return line
 		})
-		list("Carries", c.chronological(st.Carries), c.item)
+		list("Carries (the items the plan tracks; ordinary belongings are not listed)", c.chronological(st.Carries), c.item)
 		injuries := c.chronological(sinces(st.Injuries, func(s state.Sourced) string { return s.Since }))
 		list("Injuries", injuries, func(i string) string {
 			c.declared(i)

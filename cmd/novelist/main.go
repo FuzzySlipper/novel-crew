@@ -32,7 +32,12 @@ const usage = `usage: novelist COMMAND ...
   write   BOOK RUN [--scenes RANGE] [--format text|json]
           write a run's scenes that are not written yet, in reading order
 
-Not built yet: check, trim, report, route.
+  check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE] [--format text|json]
+          run checkers over a run's written scenes (default: all it has)
+  report  BOOK RUN [--against RUN] [--format markdown|json]
+          counts, inventions, triage, findings, polish and cost; writes report.md
+
+Not built yet: trim, route.
 
 BOOK names a book in the configuration ($NOVELIST_CONFIG, else
 ~/.config/novelist/books.yml). --canon defaults to the canon repository's HEAD;
@@ -52,7 +57,7 @@ const (
 	exitRead     = 3
 )
 
-var planned = map[string]bool{"check": true, "trim": true, "report": true, "route": true}
+var planned = map[string]bool{"trim": true, "route": true}
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], env{
@@ -88,6 +93,10 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.runCmd(ctx, args[1:])
 	case cmd == "write":
 		return e.write(ctx, args[1:])
+	case cmd == "check":
+		return e.check(ctx, args[1:])
+	case cmd == "report":
+		return e.report(ctx, args[1:])
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "novelist: %s is not built yet\n", cmd)
 		return exitUsage
@@ -349,6 +358,9 @@ func (e env) runCmd(ctx context.Context, args []string) int {
 		if report.Write != nil {
 			writeWrite(e.stdout, *report.Write)
 		}
+		if report.Check != nil {
+			writeCheck(e.stdout, *report.Check)
+		}
 	}
 	if err != nil {
 		return e.fail(err)
@@ -390,6 +402,108 @@ func (e env) write(ctx context.Context, args []string) int {
 	}
 	if report.Failed() {
 		return exitFindings
+	}
+	return exitOK
+}
+
+func (e env) check(ctx context.Context, args []string) int {
+	fs := e.flagSet("check")
+	checkers := fs.String("checkers", "", "checkers to run, comma-separated (default: all the run has)")
+	scenes := fs.String("scenes", "", "the run's scenes to check (default all written)")
+	rolesPath := fs.String("roles", "", "a file of checker roles to add to the run first")
+	format := fs.String("format", "text", "output format: text or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 2 {
+		fmt.Fprintln(e.stderr, "novelist check: want BOOK RUN")
+		return exitUsage
+	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist check: --format must be text or json, not %q\n", *format)
+		return exitUsage
+	}
+	var roles []byte
+	if *rolesPath != "" {
+		if roles, err = e.readFile(*rolesPath); err != nil {
+			fmt.Fprintln(e.stderr, "novelist check:", err)
+			return exitRead
+		}
+	}
+	var names []string
+	for _, n := range strings.Split(*checkers, ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			names = append(names, n)
+		}
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	report, err := svc.Check(ctx, positional[0], positional[1], names, *scenes, roles)
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, report)
+	} else {
+		writeCheck(e.stdout, report)
+	}
+	if report.Failed() {
+		return exitFindings
+	}
+	return exitOK
+}
+
+func writeCheck(w io.Writer, r service.CheckReport) {
+	fmt.Fprintf(w, "%s run %s: checked with %s\n", r.Book, r.Run, strings.Join(r.Checkers, ", "))
+	for _, res := range r.Results {
+		if res.Status == service.Failed {
+			fmt.Fprintf(w, "  %-8s %-11s failed: %s\n", res.Scene, res.Checker, res.Error)
+			continue
+		}
+		fmt.Fprintf(w, "  %-8s %-11s %d errors, %d warnings, %d notes", res.Scene, res.Checker, res.Errors, res.Warnings, res.Notes)
+		if res.Dropped > 0 {
+			fmt.Fprintf(w, ", %d dropped", res.Dropped)
+		}
+		fmt.Fprintln(w)
+	}
+	if len(r.Unwritten) > 0 {
+		fmt.Fprintf(w, "not written yet, so not checked: %s\n", strings.Join(r.Unwritten, ", "))
+	}
+	fmt.Fprintf(w, "checker cost this time: %s\n", money(r.CostUSD))
+}
+
+func (e env) report(ctx context.Context, args []string) int {
+	fs := e.flagSet("report")
+	against := fs.String("against", "", "another run of the same book to compare with")
+	format := fs.String("format", "markdown", "output format: markdown or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 2 {
+		fmt.Fprintln(e.stderr, "novelist report: want BOOK RUN")
+		return exitUsage
+	}
+	if *format != "markdown" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist report: --format must be markdown or json, not %q\n", *format)
+		return exitUsage
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	res, err := svc.Report(ctx, positional[0], positional[1], *against)
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, res)
+	} else {
+		fmt.Fprint(e.stdout, res.Markdown)
+		fmt.Fprintf(e.stderr, "written to %s\n", res.Path)
 	}
 	return exitOK
 }

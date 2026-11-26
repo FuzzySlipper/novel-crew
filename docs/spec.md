@@ -6,7 +6,7 @@ before the first milestone: the typed form of `changes`, the split between
 story time (the timeline of events) and reading order (the outline), the
 split between the compiled packet and the continuity tail, the writer's
 output, invention triage, findings, and `run.yml`. `novelist lint`,
-`novelist state`, `compile`, `run` and `write` are built.
+`novelist state`, `compile`, `run`, `write`, `check` and `report` are built.
 
 ## What it is
 
@@ -493,9 +493,14 @@ reports can name them.
 
 ## Checking
 
-Checkers are the test suite. Each one is narrow: one question, a cheap model,
-one scene's prose against that scene's packet, and findings with evidence.
-They run in parallel after a scene is written.
+Checkers are the test suite. Each one is narrow: one question, a cheap model
+or code, one scene's prose against the packet its writer was given (as the
+run stored it, without the continuity tail), and findings with evidence.
+`novelist check` runs them over a run's written scenes, four calls at a time,
+and `novelist run` runs them after writing. `length` and the countable half
+of `polish` are code; `spec`, `continuity` and the figurative half of
+`polish` need a role in `run.yml`. The first milestone builds `spec`,
+`continuity`, `polish` and `length`.
 
 | Checker | Asks |
 | --- | --- |
@@ -527,11 +532,27 @@ findings by checker and scene and compares them with earlier runs.
 
 `error` means the prose breaks canon or the packet, `warning` means it is
 over a budget or likely wrong, and `note` is for the reader of the report.
-Checkers answer in this form and are held to the writer's rule: an answer
-that does not parse is asked for once more, then the checker fails for that
-scene. A finding whose `passage` is not in the prose is dropped and counted
-against its checker in the report, as a measure of the checker, not the
-prose.
+
+A model checker's system prompt is its versioned prompt
+(`prompts/check/<name>/v1.md`); its message is the packet inside
+`<packet>…</packet>` and the prose inside `<prose>…</prose>`. It answers with
+a JSON array inside `<findings>…</findings>` and nothing else, each object
+having `severity`, `passage`, `rule`, and optionally `page` (default: the
+scene) and `detail`. Code fills in `id`, `checker` and `prompt`. Checkers are
+held to the writer's rule: an answer that does not parse is asked for once
+more, then the checker fails for that scene, and the others carry on. A
+finding whose `passage` is not in the prose is kept with `dropped: true` and
+counted against its checker in the report, as a measure of the checker, not
+the prose.
+
+All of a scene's findings are in `findings/<scene>.yml`. Running a checker
+again replaces that checker's findings and keeps the rest; a checker that
+fails leaves its earlier findings in place.
+
+A run made without a checker can gain it later: `novelist check --roles FILE`
+adds checker roles (`checkers: {spec: {runner, model, settings, prompt}}`) to
+`run.yml`, recording their prompts' hashes. A role a run already has never
+changes; a different one needs a new run.
 
 ## Controlling polish
 
@@ -554,21 +575,41 @@ are never long passages from in-copyright novels.
 
 ### Detection
 
-The `polish` checker marks sentences, against the scene's register budget,
-for the known tics:
+The `polish` checker marks sentences for the known tics, and counts them
+against the scene's register budget:
 
-- similes and metaphors per thousand words, over budget;
-- paragraphs ending on an aphorism or a line meant to land;
-- triplet constructions ("the X, the Y, and the Z");
-- hedged comparisons ("something like…", "the kind of X that…");
-- an emotion explained right after it has been shown;
-- a gesture or beat attached to every line of dialogue.
+| Tic | Marks | Marked by |
+| --- | --- | --- |
+| `figure` | a simile or metaphor | model |
+| `landing` | a paragraph's last sentence that is an aphorism or a line meant to land | model |
+| `explained_emotion` | an emotion explained right after it has been shown | model |
+| `triplet` | "the X, the Y, and the Z", with the same determiner three times | code |
+| `hedge` | "something like…", "the kind of…", "a sort of…" | code |
+| `dialogue_beat` | a gesture or action attached to a line of dialogue, beyond a speech tag | code |
 
-Counting is done by code where it can be (dialogue tags, sentence shape,
-paragraph endings) and by a cheap model where it cannot (whether a phrase is
-figurative). The same counts, run over a published genre novel Patch chooses
-as a reference, give the target numbers for calibration. Only the numbers
-are kept, never the text.
+Counting is done by code where it can be and by a cheap model where it
+cannot (whether a phrase is figurative). Without a polish role, only code's
+tics are counted. The model answers with a JSON array of `{tic, passage}`
+inside `<marks>…</marks>`; marks whose passage is not in the prose are
+dropped and counted.
+
+Budgets are on the `style` page, per register and tic. Every tic is a rate
+per thousand words except `dialogue_beat`, which is the share of dialogue
+paragraphs with an action attached:
+
+```yaml
+budgets:
+  workhorse: {figure: 2, landing: 0.5, explained_emotion: 0, triplet: 0.5, hedge: 0.5, dialogue_beat: 0.5}
+  set_piece: {figure: 5, landing: 1.5, explained_emotion: 0.5, triplet: 1, hedge: 0.5, dialogue_beat: 0.6}
+```
+
+When a tic's rate is over budget, every sentence marked for it becomes a
+`warning` finding against the `style` page, for the trimmer to work on. Each
+scene's counts, rates, budget and marks are kept in `polish/<scene>.yml`
+whether or not anything is over, because they are the calibration data. The
+same counts, run over a published genre novel Patch chooses as a reference,
+give the target numbers for calibration. Only the numbers are kept, never
+the text.
 
 ### Trimming
 
@@ -591,6 +632,8 @@ A run is a configuration plus its results:
   inventions/<scene>.yml
   triage/<scene>.yml
   findings/<scene>.yml
+  polish/<scene>.yml polish counts, rates, budget and marks
+  triage/<scene>.yml written by people or seats, not by novelist
   trimmed/<scene>.md
   usage.jsonl        one line per model call: role, scene, attempt, runner, model, tokens in and out, cost, duration
   report.md          counts by checker and scene, compared with earlier runs; token cost per role
@@ -665,6 +708,31 @@ A cheap model may propose verdicts; a person or a seat confirms them, and
 when a build is ready, is every entry whose verdict is not `latitude`, with
 untriaged entries counted beside them.
 
+`novelist report` checks triage as it counts: unknown inventions or
+verdicts, a `latitude` verdict whose quoted clause is not one of the scene's
+latitude clauses, a `canon_fix` without a commit, or with one that does not
+exist or does not come after the run's canon commit (asked of the canon's
+git history), and a verdict with no `by`. These are listed as triage
+problems in the report.
+
+### Reports and comparisons
+
+`novelist report BOOK RUN [--against RUN]` counts a run and writes
+`report.md` into it: per scene, words against the target, inventions,
+unanchored inventions, untriaged inventions and those outside latitude, and
+findings by checker (errors, warnings, notes, dropped); polish rates per
+scene with the ones over budget marked; triage problems; and calls, tokens
+and cost by role, from `usage.jsonl`. `--against` adds a table of each
+scene's counts in the other run beside this one's, and says when the two
+runs used different canon commits.
+
+The same comparison makes an informal bake-off: runs over the same canon
+commit and scenes with different writers (say `claude` with `haiku` and
+`sonnet`, `codex` with its newest model) show their default styles side by
+side, in words, inventions, findings and polish rates. It is not a
+leaderboard, but it shows quickly how differently models write the same
+scene.
+
 How a book moves through calibration:
 
 1. **Spec hardening.** Several cheap runs over the same scenes. Inventions are
@@ -720,7 +788,7 @@ One Go command, `novelist`:
 ```
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
 novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
-novelist check   BOOK RUN [--checkers LIST]           run checkers
+novelist check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE]   run checkers
 novelist trim    BOOK RUN [--scenes RANGE]            trim marked sentences, re-check
 novelist run     BOOK --config FILE [--scenes RANGE]  make a run: compile, write, check, trim in order
 novelist report  BOOK RUN [--against RUN]             counts, inventions, cost, comparison
@@ -870,8 +938,8 @@ second, crew integration only once the method holds.
 | 1. Canon, lint, state | Canon parsing; git, working-tree and in-memory stores; derivation over the timeline with contradiction and recall checks; `novelist lint` and `novelist state`; the `salt-ledger` fixture. | Nothing. | Done, 2026-11-26. |
 | 2. Compile | Deterministic packets in the book store's packet cache, which refuses to replace a packet with different bytes; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden packets for the fixture; `novelist compile`. Lint gained the checks compile relies on (voice notes, the style page's register sections, broken links). | A store location per book in the configuration (`store:`). | Done, 2026-11-26. |
 | 3. Models and write | The runner interface (`claude -p`, `codex exec`, scripted fakes), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist run` and `novelist write`. Smoke-tested on the fixture with `claude` and `haiku`: about half a cent a scene. | The cheap writer model to calibrate with (anything `claude` or `codex` can run). | Done, 2026-11-26. |
-| 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; triage files and their checks; `novelist check`, `report --against` and `run`. | Next. |
-| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The canon location decision (a or b), and the novella canon itself, written with planner sessions. | |
+| 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
+| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The canon location decision (a or b), and the novella canon itself, written with planner sessions. | Next. |
 
 The novella canon is the longest task and depends only on phase 1, so it can
 be written alongside phases 2 to 4: `novelist lint --worktree` keeps it
@@ -881,6 +949,9 @@ honest while it is drafted.
 
 - Where canon lives: option (a) or (b) above.
 - Which reference novel or novels set the polish targets.
-- Which cheap writer models to calibrate with, and which model does the gold run.
+- Which model does the gold run. For cheap runs Patch named `haiku` and
+  `sonnet` through `claude`; for trying other harnesses, codex's newest
+  model (`terra`), agy with `hydrogen`, and dsh with `ds flash` (the agy and
+  dsh runners are not built yet).
 - Whether the gold run also writes in reading order, or in parallel by chapter
   with a continuity pass at the joins.

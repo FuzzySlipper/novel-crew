@@ -122,6 +122,9 @@ func TestMessageAndRetry(t *testing.T) {
 	if !strings.HasSuffix(without, "## The end of the previous scene\n\nThis is the book's first scene.\n") {
 		t.Errorf("message:\n%s", without)
 	}
+	if PacketOf(with) != "# s02\n\nBody." || PacketOf(without) != "Body." {
+		t.Errorf("PacketOf = %q, %q", PacketOf(with), PacketOf(without))
+	}
 	retry := Retry(with, []string{"bad one", "bad two"})
 	if !strings.HasPrefix(retry, with) || !strings.Contains(retry, "- bad one\n- bad two\n") {
 		t.Errorf("retry:\n%s", retry)

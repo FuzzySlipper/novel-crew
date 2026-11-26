@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"novel-crew/internal/model"
@@ -15,17 +16,32 @@ import (
 // fakeWriter answers writer calls: prose naming the scene, with one anchored
 // invention. bad maps a scene to how many answers for it are unusable.
 type fakeWriter struct {
-	calls []model.Request
-	bad   map[string]int
+	mu     sync.Mutex // checkers call concurrently
+	calls  []model.Request
+	checks []string
+	bad    map[string]int
 }
 
 var sceneTitle = regexp.MustCompile(`(?m)^# (s[0-9]+):`)
 
 func (f *fakeWriter) run(_ context.Context, req model.Request) (model.Response, error) {
-	f.calls = append(f.calls, req)
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	scene := sceneTitle.FindStringSubmatch(req.Prompt)[1]
 	cost := 0.01
 	usage := model.Usage{InputTokens: 1000, OutputTokens: 500, CostUSD: &cost}
+	switch {
+	case strings.HasPrefix(req.System, "You check one scene of a novel against its plan"):
+		f.checks = append(f.checks, "spec "+scene)
+		return model.Response{Text: fmt.Sprintf(`<findings>[{"severity": "error", "passage": "First paragraph of %s.", "rule": "Beat 1", "detail": "d"}, {"severity": "warning", "passage": "Not in the prose.", "rule": "Beat 2"}]</findings>`, scene), Usage: usage}, nil
+	case strings.HasPrefix(req.System, "You check one scene of a novel for continuity"):
+		f.checks = append(f.checks, "continuity "+scene)
+		return model.Response{Text: "<findings>[]</findings>", Usage: usage}, nil
+	case strings.HasPrefix(req.System, "You mark three habits"):
+		f.checks = append(f.checks, "polish "+scene)
+		return model.Response{Text: fmt.Sprintf(`<marks>[{"tic": "figure", "passage": "The closing lines of %s, where a gull called Wim lands."}]</marks>`, scene), Usage: usage}, nil
+	}
+	f.calls = append(f.calls, req)
 	if f.bad[scene] > 0 {
 		f.bad[scene]--
 		return model.Response{Text: "Sure! Here is the scene.", Usage: usage}, nil
@@ -70,7 +86,7 @@ func TestRunWritesEveryScene(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 	runYML := h.runFile(t, "20261126-1", "run.yml")
-	for _, want := range []string{"id: 20261126-1", "book: salt-git", "compiler: 1", "prompt_sha256: ", "created: \"2026-11-26T12:00:00Z\"", "tail_words: 400", "- s06"} {
+	for _, want := range []string{"id: 20261126-1", "book: salt-git", "compiler: 2", "prompt_sha256: ", "created: \"2026-11-26T12:00:00Z\"", "tail_words: 400", "- s06"} {
 		if !strings.Contains(runYML, want) {
 			t.Errorf("run.yml lacks %q:\n%s", want, runYML)
 		}

@@ -166,7 +166,7 @@ func (l *loader) file(f File) {
 			l.findings.Add(diag.Error, "style.duplicate", f.Path, 1, id, "a book has one style page; %s is already it", l.book.Style.Path)
 			return
 		}
-		l.book.Style = &Style{Page: page, BudgetTokens: p.number(get(root, "packet_budget_tokens"), "packet_budget_tokens")}
+		l.book.Style = &Style{Page: page, BudgetTokens: p.number(get(root, "packet_budget_tokens"), "packet_budget_tokens"), Budgets: p.budgets(get(root, "budgets"))}
 	case KindOutline:
 		l.outlines = append(l.outlines, p.outline(root, page))
 	}
@@ -638,6 +638,54 @@ func (l *loader) order() {
 				"scene says chapter %d seq %d; the outline puts it at chapter %d seq %d", s.Chapter, s.Seq, pos.Chapter, pos.Seq)
 		}
 	}
+}
+
+// budgets reads the style page's polish budgets: register to tic to a
+// non-negative number.
+func (p fm) budgets(n *yaml.Node) map[string]map[string]float64 {
+	out := map[string]map[string]float64{}
+	if isNull(n) {
+		return out
+	}
+	if n.Kind != yaml.MappingNode {
+		p.schema(n, "budgets must map registers to tic budgets")
+		return out
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		reg, tics := n.Content[i], n.Content[i+1]
+		if !Registers[reg.Value] {
+			p.schema(reg, "budgets: %q is not a register (workhorse, set_piece, breather)", reg.Value)
+			continue
+		}
+		if tics.Kind != yaml.MappingNode {
+			p.schema(tics, "budgets.%s must map tics to numbers", reg.Value)
+			continue
+		}
+		out[reg.Value] = map[string]float64{}
+		for j := 0; j+1 < len(tics.Content); j += 2 {
+			k, v := tics.Content[j], tics.Content[j+1]
+			var f float64
+			if _, known := TicNames[k.Value]; !known {
+				p.schema(k, "budgets.%s: %q is not a polish tic (%s)", reg.Value, k.Value, ticList())
+				continue
+			}
+			if v.Kind != yaml.ScalarNode || v.Decode(&f) != nil || f < 0 {
+				p.schema(v, "budgets.%s.%s must be a number, zero or more", reg.Value, k.Value)
+				continue
+			}
+			out[reg.Value][k.Value] = f
+		}
+	}
+	return out
+}
+
+func ticList() string {
+	var names []string
+	for t := range TicNames {
+		names = append(names, t)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
 }
 
 func (p fm) timeline(root *yaml.Node, page *Page) *Timeline {

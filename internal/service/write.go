@@ -56,11 +56,13 @@ type RunReport struct {
 	Compile CompileReport `json:"compile"`
 	// Write is empty when compile failed and no run was made.
 	Write *WriteReport `json:"write,omitempty"`
+	// Check is empty when writing stopped early.
+	Check *CheckReport `json:"check,omitempty"`
 }
 
-// Failed reports whether compile or write failed.
+// Failed reports whether compile, write or check failed.
 func (r RunReport) Failed() bool {
-	return r.Compile.Failed() || r.Write == nil || r.Write.Failed()
+	return r.Compile.Failed() || r.Write == nil || r.Write.Failed() || r.Check == nil || r.Check.Failed()
 }
 
 // usageLine is one line of usage.jsonl.
@@ -97,6 +99,17 @@ func (s *Service) Run(ctx context.Context, bookName string, configData []byte, r
 	if _, err := s.deps.Runners(cfg.Roles.Writer.Runner); err != nil {
 		return RunReport{}, err
 	}
+	for name, role := range cfg.Roles.Checkers {
+		if !modelCheckers[name] {
+			return RunReport{}, &UsageError{fmt.Sprintf("roles.checkers: %q is not a checker that takes a model (polish, spec, continuity)", name)}
+		}
+		_, csum, err := prompts.Get(role.Prompt)
+		if err != nil {
+			return RunReport{}, &UsageError{fmt.Sprintf("roles.checkers.%s: %v", name, err)}
+		}
+		role.PromptSHA256 = csum
+		cfg.Roles.Checkers[name] = role
+	}
 	if rangeSpec == "" {
 		rangeSpec = strings.Join(cfg.Scenes, ",")
 	}
@@ -127,6 +140,11 @@ func (s *Service) Run(ctx context.Context, bookName string, configData []byte, r
 	}
 	w, err := s.Write(ctx, bookName, id, "")
 	report.Write = &w
+	if err != nil || w.Failed() {
+		return report, err
+	}
+	chk, err := s.Check(ctx, bookName, id, nil, "", nil)
+	report.Check = &chk
 	return report, err
 }
 
@@ -139,16 +157,9 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 		return WriteReport{}, err
 	}
 	store := s.deps.Books(book)
-	data, err := store.ReadRun(runID, "run.yml")
-	if errors.Is(err, os.ErrNotExist) {
-		return WriteReport{}, &UsageError{fmt.Sprintf("book %s has no run %s", bookName, runID)}
-	}
+	cfg, err := readRun(store, bookName, runID)
 	if err != nil {
 		return WriteReport{}, err
-	}
-	cfg, err := runconfig.Parse(data)
-	if err != nil {
-		return WriteReport{}, fmt.Errorf("run %s: run.yml: %w", runID, err)
 	}
 	role := cfg.Roles.Writer
 	system, sum, err := prompts.Get(role.Prompt)

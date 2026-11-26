@@ -250,12 +250,31 @@ type Timeline struct {
 	Periods []Period
 }
 
+// Polish tics a style page can budget. All are per thousand words except
+// TicBeat, the share of dialogue paragraphs with an action attached.
+const (
+	TicFigure    = "figure"            // a simile or metaphor
+	TicLanding   = "landing"           // a paragraph ending on an aphorism or a line meant to land
+	TicExplained = "explained_emotion" // an emotion explained right after it was shown
+	TicTriplet   = "triplet"           // "the X, the Y, and the Z"
+	TicHedge     = "hedge"             // "something like…", "the kind of X that…"
+	TicBeat      = "dialogue_beat"     // a gesture or action attached to a line of dialogue
+)
+
+// TicNames describes each tic for budget findings.
+var TicNames = map[string]string{
+	TicFigure: "figures of speech", TicLanding: "paragraph endings meant to land", TicExplained: "emotions explained after being shown",
+	TicTriplet: "lists of three", TicHedge: "hedged comparisons", TicBeat: "dialogue beats",
+}
+
 // Style is the style page.
 type Style struct {
 	*Page
 	// BudgetTokens is packet_budget_tokens: the most tokens a packet may
 	// have, or 0 for no limit.
 	BudgetTokens int
+	// Budgets are the polish budgets by register, then tic.
+	Budgets map[string]map[string]float64
 }
 
 // Outline is the outline page.

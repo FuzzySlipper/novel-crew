@@ -237,3 +237,29 @@ func (m MemStore) Snapshot(_ context.Context, _ string) (Snapshot, error) {
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return Snapshot{Rev: Worktree, Files: files}, nil
 }
+
+// History answers questions about the canon's commits, for checks such as
+// "this canon fix came after the run". Stores that keep no history do not
+// implement it.
+type History interface {
+	// Descends reports whether commit exists and has ancestor in its
+	// history (a commit descends from itself).
+	Descends(ctx context.Context, commit, ancestor string) (bool, error)
+}
+
+// Descends reports whether commit exists and descends from ancestor.
+func (g GitStore) Descends(ctx context.Context, commit, ancestor string) (bool, error) {
+	if _, err := g.git(ctx, nil, "rev-parse", "--verify", "--end-of-options", commit+"^{commit}"); err != nil {
+		return false, fmt.Errorf("%s is not a commit in the canon", commit)
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", g.Dir, "merge-base", "--is-ancestor", ancestor, commit)
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return false, nil
+	}
+	return false, fmt.Errorf("checking %s against %s: %w", commit, ancestor, err)
+}
