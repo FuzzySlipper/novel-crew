@@ -856,7 +856,8 @@ read it:
   commit IDs, prompt versions and token counts sit behind a "details"
   disclosure.
 - Terms the tool uses (packet, invention, latitude, finding) explain
-  themselves on hover, from one glossary.
+  themselves on hover, from one glossary. The pages call the packet the
+  writer's brief.
 - Money is shown in dollars, time in minutes, size in words.
 
 #### Activity
@@ -873,16 +874,21 @@ live on the pages.
 - **`actor`** is who ran it: `$NOVELIST_ACTOR` when set (an agent's seat or
   crew address; agents are asked to set it), else `command line`. Work done
   from the pages is `pages`, or the name the person gave the pages (kept in
-  their browser, asked for the first time they save anything).
+  their browser; the page header asks for it, and the triage form needs
+  it).
 - **`op`** ties together the events of one command, from `started` to one of
   `finished`, `failed` or `stopped`. An operation with a `started` and no end
   whose process is gone (its `pid` and host are on the `started` event) is
   shown as interrupted.
 - **`event`** is one of a fixed list: `started`, `run-made`, `compiled`,
   `writing`, `retrying`, `written`, `checking`, `checked`, `reported`,
-  `triaged`, `noted`, `note-closed`, `stop-asked`, `finished`, `failed`,
-  `stopped`. The counts it carries (words, inventions, findings, cost) are
-  whatever that event has; `text` says it in a sentence.
+  `triaged`, `noted`, `note-taken`, `note-closed`, `stop-asked`, `resumed`,
+  `finished`, `failed`, `stopped`. The counts it carries (words,
+  inventions, findings, cost) are whatever that event has; `text` says it
+  in a sentence, and an operation's last entry names what it did
+  ("Finished writing run 20261203-1"). A `checked` event names its
+  checker and carries a findings count only when the check succeeded, so
+  the board can tell which checkers have read a scene.
 
 Lines are appended under a lock on the file, so two processes cannot
 interleave a line. `lint` and `state`, which only read, record nothing.
@@ -894,9 +900,12 @@ changed (counts at the commit against its parent, computed once per commit
 and kept in `<store>/lint/<commit>.json`), and which scenes' packets it put
 out of date.
 
-The server follows `activity.jsonl` and the canon repository's `HEAD` and
-pushes new entries to open pages as server-sent events, so every page that
-shows state updates itself.
+The server follows `activity.jsonl`, the live file of any scene being
+written (see [Live writing](#live-writing)) and the canon repository's
+`HEAD`, and tells open pages through a server-sent event stream
+(`/b/BOOK/live`) whenever one changes. The stream carries no content: a
+page fetches itself again and redraws the parts that show work, leaving
+alone a form someone is typing in.
 
 #### Stopping
 
@@ -922,7 +931,7 @@ reported by hand.
 | Written | The latest run that includes the scene has prose for it. | Writing now (live), stopped, or failed with the reason. |
 | Checked | That run has findings from each of its checkers for the scene. | Which checkers have not run. |
 | Triaged | Every invention in that run's scene has a verdict. | How many wait for one. |
-| Settled | No invention outside latitude and no error finding is left without a later canon commit or run that answers it. | What is still open. |
+| Settled | Every invention is allowed by latitude or answered by a `canon_fix` with its commit, and no error finding is left. | What is still open. |
 
 A scene whose packet is out of date is shown as needing a rewrite, whatever
 its later columns say, because those describe prose written from an older
@@ -936,7 +945,10 @@ the canon commits that changed its packet's inputs, each run's prose of it,
 the inventions and findings each run raised, the verdicts given, the canon
 fix that answered an invention, and the next run's prose written from the
 fixed plan. An invention that came back after its fix is marked, since it
-means the fix did not reach the packet or the writer ignored it.
+means the fix did not reach the packet or the writer ignored it. Code calls an invention
+the same as an earlier one when it has the same kind and shares at least
+half of its longer words, and the earlier one's canon fix is an ancestor of
+the later run's canon commit; it is a hint for a person, not a verdict.
 
 #### Notes for agents
 
@@ -973,7 +985,7 @@ closed: {by: novel-salt-ledger.planner, commit: 9d2e7f0…, said: "Fixed in Mara
 Agents read and answer notes with `novelist notes`:
 
 ```
-novelist notes BOOK [--open] [--on PAGE|SCENE] [--format text|json]   list notes
+novelist notes BOOK [--open] [--on PAGE|SCENE] [--run RUN] [--format text|json]   list notes
 novelist notes BOOK take NOTE                                          mark a note as being worked on
 novelist notes BOOK close NOTE --said TEXT [--commit REV] [--run RUN]  answer it
 ```
@@ -985,24 +997,26 @@ notes to the owning seat with the run's findings.
 
 #### Live writing
 
-A scene being written is shown as it arrives. A runner that can stream
-(which ones can is settled per runner when this is built; `claude` and `agy`
-both have stream-json output) appends the text it has so far to `<store>/runs/<run>/live/<scene>.txt`; the attempt is
-still saved whole when the answer ends, and the live file is removed then.
-The pages follow the live file. A runner that cannot stream shows the scene
-as being written until it is done.
+A scene being written is shown as it arrives. `claude` (asked for
+stream-json with partial messages) and `agy` (its `text_delta` steps) stream
+the answer; `codex` and `dsh` answer whole, so their scenes show as being
+written until they are done. While an answer streams, the text so far is
+kept in `<store>/runs/<run>/live/<scene>.txt`, saved at most every 0.7
+seconds; the attempt is still saved whole when the answer ends, and the live
+file is removed then. The run scene page and the board follow the live
+file.
 
 #### Pages
 
 | Page | Shows |
 | --- | --- |
 | Books | Each book: its title, how many scenes are settled, what is happening now, and the last activity. |
-| Book | The pipeline board, then who is working on the book now (operations started and not ended, by actor), the activity and canon commits as one feed, and open notes. |
-| Story | Reading order (the outline) beside story order (the timeline), with each event's scenes or "offstage"; a chart with a lane per character across the timeline's periods, marking the events they are at and the scenes that show them. The working tree, `HEAD` or any commit. |
+| Book | Whether the plan at `HEAD` is consistent; the pipeline board; who is working on the book now (operations started and not ended, by actor); the activity and canon commits as one feed; open notes; runs. |
+| Story | Lint's findings, as problems in the plan; reading order (the outline) beside story order (the timeline), with each event's scenes or "offstage"; characters and places; a chart with a lane per character across the timeline's periods, marking the events they are at and the scenes that show them. The working tree, `HEAD` or any commit. |
 | Character | Every event on the timeline the character is at or is changed by, in story order, with the changes as sentences; their derived state at the start of any of them. |
-| Scene | The scene's spec in words, its pipeline row, its history, and its notes. |
+| Scene | The scene's spec in words, the pages its brief reads, its pipeline row, its history, and its notes. |
 | Packet | The scene's packet compiled from the chosen revision, working tree included, without caching it; its size against the budget by part, the events its state came from, and its inputs. |
-| Run | The report: scenes, findings by checker, polish rates against budgets, triage problems, cost by role; live progress while it is being written or checked; a comparison with another run. |
+| Run | The report: scenes, findings by checker, polish rates against budgets, triage problems, cost by role; who is working on it now, with a button to stop it; its activity; a comparison with another run. |
 | Run scene | The prose with every finding, invention, polish mark and note highlighted where its passage is, live while it is written; the findings, the inventions with a triage form, the polish counts, what the writer was sent, and its raw answers. |
 | Compare | One scene's prose from two runs side by side, for bake-offs. |
 | Activity | The whole feed for a book, filtered by actor, run, scene or event. |
@@ -1173,7 +1187,7 @@ second, crew integration only once the method holds.
 | 3. Models and write | The runner interface (`claude -p`, `codex exec`, scripted fakes), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist run` and `novelist write`. Smoke-tested on the fixture with `claude` and `haiku`: about half a cent a scene. | The cheap writer model to calibrate with (anything `claude` or `codex` can run). | Done, 2026-11-26. |
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
 | 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). | Next. |
-| 6. Observable pipeline | The web pages turned from a control panel into a view of the work: the activity log written by every command, with `$NOVELIST_ACTOR`; canon commits in the feed with lint changes; the pipeline board with code-decided stages and out-of-date packets; scene history; notes for agents and `novelist notes`; stopping by file and `novelist stop`; live writing for runners that stream; plain-language pages and the story chart; the jobs removed. Built in that order, each part useful on its own. | Approval of this design. | Designed, 2026-12-03. |
+| 6. Observable pipeline | The web pages turned from a control panel into a view of the work: the activity log written by every command, with `$NOVELIST_ACTOR`; canon commits in the feed with lint changes; the pipeline board with code-decided stages and out-of-date packets; scene history; notes for agents and `novelist notes`; stopping by file and `novelist stop`; live writing for runners that stream; plain-language pages and the story chart; the jobs removed. Built in that order, each part useful on its own. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
 
 Phase 6 needs nothing from phase 5 and can be built while the novella canon
 is drafted, which gives it real work to show.

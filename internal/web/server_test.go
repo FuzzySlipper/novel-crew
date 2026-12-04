@@ -105,9 +105,13 @@ func get(t *testing.T, ts *httptest.Server, path string, status int, wants ...st
 
 func TestPages(t *testing.T) {
 	ts, _ := setup(t)
-	get(t, ts, "/", 200, `<a href="/b/salt">salt</a>`)
-	get(t, ts, "/b/salt", 200, "Reading order", "Story order", "Nine years before", "offstage", "read in s05, s06", "Clean: compile will accept this canon.", `href="/b/salt/run/20261126-2"`)
-	get(t, ts, "/b/salt?rev=HEAD", 200, `class="on">HEAD`)
+	if page := get(t, ts, "/", 200, `<a class="book-card" href="/b/salt">`, "0</strong> of 6 scenes settled", "Last: Finished making a run"); t.Failed() {
+		t.Log(page)
+	}
+	get(t, ts, "/b/salt", 200, "Where each scene stands", `<span class="good">consistent</span>`, `href="/b/salt/run/20261126-2"`, `href="/b/salt/story"`)
+	get(t, ts, "/b/salt/story", 200, "Reading order", "Story order", "Nine years before", "offstage", `read in <a href="/b/salt/scene/s05">s05</a>, <a href="/b/salt/scene/s06">s06</a>`,
+		"None: the plan is consistent", "Who is where, as it happens", `<a class="dot"`)
+	get(t, ts, "/b/salt/story?rev=HEAD", 200, `class="on">HEAD`)
 	get(t, ts, "/b/salt/character/mara?at=s05", 200, "mara-sent-to-kell", "Mara gives Sela", "The key to the customs-house strongroom.", "since s02", `class="selected"`)
 	get(t, ts, "/b/salt/packet/s05", 200, "# s05: The gate at dusk", "tokens of a 6000 budget", "kell-harbour")
 	get(t, ts, "/b/salt/run/20261126-1", 200, `href="/b/salt/run/20261126-1/scene/s01"`, "Cost by role")

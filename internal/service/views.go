@@ -22,24 +22,61 @@ import (
 
 // These views serve novelist serve's pages; each is what one page shows.
 
-// BookSummary is one configured book.
+// BookSummary is one configured book, as the list of books shows it.
 type BookSummary struct {
 	Name  string
 	Canon string
 	Store string
 	Runs  int
+	// Scenes and Settled count the pipeline's rows and those settled; Stale
+	// those needing a rewrite. Problem says why the pipeline could not be
+	// read, if it could not.
+	Scenes, Settled, Stale int
+	Problem                string
+	// Working are the operations running now; Last is the latest entry in
+	// the activity log.
+	Working   []activity.Op
+	Last      *activity.Entry
+	OpenNotes int
 }
 
-// Books lists the configured books.
-func (s *Service) Books() []BookSummary {
+// Books lists the configured books with where each stands.
+func (s *Service) Books(ctx context.Context) []BookSummary {
 	var out []BookSummary
 	for _, name := range sortedNames(s.cfg.Books) {
 		b := s.cfg.Books[name]
 		sum := BookSummary{Name: name, Canon: b.Canon, Store: b.Store}
-		if b.Store != "" {
-			if runs, err := s.deps.Books(b).ListRuns(); err == nil {
-				sum.Runs = len(runs)
+		if b.Store == "" {
+			sum.Problem = "no store in the configuration"
+			out = append(out, sum)
+			continue
+		}
+		if runs, err := s.deps.Books(b).ListRuns(); err == nil {
+			sum.Runs = len(runs)
+		}
+		if pv, err := s.Pipeline(ctx, name); err != nil {
+			sum.Problem = err.Error()
+		} else {
+			sum.Scenes, sum.Settled = len(pv.Rows), pv.Counts[StageSettled]
+			for _, r := range pv.Rows {
+				if r.Stale {
+					sum.Stale++
+				}
 			}
+		}
+		if data, err := s.deps.Books(b).ReadFile(activity.File); err == nil {
+			entries, _, _ := activity.Parse(data)
+			for _, o := range activity.Ops(entries, s.alive) {
+				if o.State == activity.Running {
+					sum.Working = append(sum.Working, o)
+				}
+			}
+			if len(entries) > 0 {
+				sum.Last = &entries[len(entries)-1]
+			}
+		}
+		if notes, err := s.Notes(name, NoteFilter{Open: true}); err == nil {
+			sum.OpenNotes = len(notes)
 		}
 		out = append(out, sum)
 	}
@@ -80,6 +117,8 @@ type EventRef struct {
 	// ShownBy are the scenes that show it; none means it happens offstage.
 	ShownBy []string
 	Page    bool // an event page, not a scene's own event
+	// Present are the characters at it.
+	Present []string
 }
 
 // PeriodView is one period of the timeline.
@@ -111,6 +150,8 @@ type CanonView struct {
 	Characters []Ref
 	Places     []Ref
 	Runs       []RunSummary
+	// Number gives each scene its place in reading order, from 1.
+	Number map[string]int
 }
 
 func title(b *canon.Book, id string) string {
@@ -145,7 +186,10 @@ func (s *Service) CanonView(ctx context.Context, bookName, rev string) (CanonVie
 	if findings == nil {
 		findings = []diag.Finding{}
 	}
-	v := CanonView{Book: bookName, Rev: b.Rev, Lint: LintReport{Book: bookName, Canon: b.Rev, Findings: findings}}
+	v := CanonView{Book: bookName, Rev: b.Rev, Lint: LintReport{Book: bookName, Canon: b.Rev, Findings: findings}, Number: map[string]int{}}
+	for i, id := range b.ReadingOrder {
+		v.Number[id] = i + 1
+	}
 	v.Lint.Counts = countsOf(findings)
 	if b.Outline != nil {
 		n := 0
@@ -175,7 +219,11 @@ func (s *Service) CanonView(ctx context.Context, bookName, rev string) (CanonVie
 					pv.Events = append(pv.Events, EventRef{ID: r.ID, Title: "(not an event)"})
 					continue
 				}
-				pv.Events = append(pv.Events, EventRef{ID: e.ID, Title: title(b, e.ID), Place: title(b, e.Place.ID), Time: e.Time, ShownBy: shown[e.ID], Page: e.Scene == ""})
+				er := EventRef{ID: e.ID, Title: title(b, e.ID), Place: title(b, e.Place.ID), Time: e.Time, ShownBy: shown[e.ID], Page: e.Scene == ""}
+				for _, p := range e.Present {
+					er.Present = append(er.Present, p.ID)
+				}
+				pv.Events = append(pv.Events, er)
 			}
 			v.Periods = append(v.Periods, pv)
 		}
@@ -532,7 +580,7 @@ func (s *Service) SaveTriage(ctx context.Context, bookName, runID, scene string,
 		return nil, op.end(ctx, owned, runID, err, "")
 	}
 	op.say(activity.Entry{Event: activity.Triaged, Run: runID, Scene: scene,
-		Text: fmt.Sprintf("Triaged %s: %d of %d inventions have a verdict", scene, len(clean), len(v.Inventions))})
+		Text: fmt.Sprintf("Triaged %s: %d of %s have a verdict", scene, len(clean), plural(len(v.Inventions), "invention"))})
 	return triage.Check(clean, v.Inventions, v.Latitude, s.descends(ctx, bookName, cfg.Canon.Commit)), op.end(ctx, owned, runID, nil, "")
 }
 

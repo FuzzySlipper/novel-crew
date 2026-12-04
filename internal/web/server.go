@@ -72,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /b/{book}", s.book)
 	mux.HandleFunc("GET /b/{book}/character/{id}", s.character)
+	mux.HandleFunc("GET /b/{book}/story", s.story)
 	mux.HandleFunc("GET /b/{book}/scene/{scene}", s.scene)
 	mux.HandleFunc("GET /b/{book}/packet/{scene}", s.packet)
 	mux.HandleFunc("GET /b/{book}/run/{run}", s.run)
@@ -181,7 +182,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	if svc == nil {
 		return
 	}
-	s.render(w, r, "index", page{Title: "Books", Data: svc.Books()})
+	s.render(w, r, "index", page{Title: "Books", Live: false, Data: svc.Books(r.Context())})
 }
 
 func (s *Server) book(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +191,7 @@ func (s *Server) book(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	book := r.PathValue("book")
-	v, err := svc.CanonView(r.Context(), book, rev(r))
+	v, err := svc.CanonView(r.Context(), book, "HEAD")
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -253,6 +254,20 @@ func (s *Server) packet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "packet", page{Title: "Packet for " + scene, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: "packet " + scene}), Data: v})
+}
+
+func (s *Server) story(w http.ResponseWriter, r *http.Request) {
+	svc := s.svc(w, r)
+	if svc == nil {
+		return
+	}
+	book := r.PathValue("book")
+	v, err := svc.CanonView(r.Context(), book, rev(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, "story", page{Title: "The story", Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: "the story"}), Data: v})
 }
 
 func (s *Server) scene(w http.ResponseWriter, r *http.Request) {

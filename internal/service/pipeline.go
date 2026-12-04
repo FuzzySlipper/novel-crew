@@ -392,7 +392,7 @@ func runCells(store bookstore.Store, bookName string, r *pipelineRun, scene stri
 	case len(inventions) == 0:
 		t.State, t.Says = CellDone, "No inventions"
 	case untriaged > 0:
-		t.State, t.Says = CellOpen, fmt.Sprintf("%s of %d waiting for a verdict", countWords(untriaged, "invention"), len(inventions))
+		t.State, t.Says = CellOpen, fmt.Sprintf("%d of %s waiting for a verdict", untriaged, plural(len(inventions), "invention"))
 	default:
 		t.State, t.Says = CellDone, fmt.Sprintf("All %d inventions have a verdict", len(inventions))
 	}

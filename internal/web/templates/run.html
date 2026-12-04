@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$p := .}}{{$d := .Data}}{{$r := $d.Report}}
-<h1>Run {{$r.Run}}</h1>
+<h1>{{term "Run"}} {{$r.Run}}</h1>
 <p class="dim">Writer {{$r.Writer}} · canon <code>{{short $r.Canon}}</code> · packet format {{$r.Format}} · made {{$r.Created}}</p>
 {{if $r.Checkers}}<p class="dim">Checkers: {{join $r.Checkers "; "}}</p>{{end}}
 <section id="working" data-live-part>
@@ -16,7 +16,7 @@
 <section id="scenes" data-live-part>
 <h2>Scenes</h2>
 <table>
-<thead><tr><th>Scene</th><th class="num">Words</th><th>Target</th><th class="num">Inventions</th><th class="num">Unanchored</th><th class="num">Untriaged</th><th class="num">Outside latitude</th>{{range checkers $r}}<th>{{.}}</th>{{end}}</tr></thead>
+<thead><tr><th>Scene</th><th class="num">Words</th><th>Target</th><th class="num">{{term "Inventions"}}</th><th class="num">{{term "Unanchored"}}</th><th class="num">Untriaged</th><th class="num">{{term "Outside latitude"}}</th>{{range checkers $r}}<th>{{.}}</th>{{end}}</tr></thead>
 <tbody>
 {{range $r.Rows}}{{$row := .}}<tr>
   <td>{{if .Written}}<a href="/b/{{$p.Book}}/run/{{$r.Run}}/scene/{{.Scene}}">{{.Scene}}</a>{{else}}{{.Scene}}{{end}}</td>
@@ -31,7 +31,7 @@
 </section>
 
 <section>
-<h2>Polish</h2>
+<h2>{{term "Polish"}}</h2>
 <table>
 <thead><tr><th>Scene</th><th>Register</th>{{range tics}}<th>{{.}}</th>{{end}}</tr></thead>
 <tbody>{{range $r.Rows}}{{if .Polish}}{{$pol := .Polish}}<tr><td>{{.Scene}}</td><td>{{$pol.Register}}</td>{{range tics}}<td class="{{if has $pol.Over .}}over{{end}}">{{rate $pol.Rates .}}{{with budget $pol.Budget .}} <span class="dim">/ {{.}}</span>{{end}}</td>{{end}}</tr>{{end}}{{end}}</tbody>

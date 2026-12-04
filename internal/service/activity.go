@@ -36,6 +36,7 @@ type operation struct {
 	files   bookstore.Files // nil when the book has no store
 	id      string
 	command string
+	what    string // what it does, as its started event says
 
 	mu      sync.Mutex
 	err     error // the first failure to record an event
@@ -56,7 +57,7 @@ func (s *Service) begin(ctx context.Context, book config.Book, command, run, tex
 	}
 	random := make([]byte, 3)
 	_, _ = rand.Read(random)
-	o := &operation{s: s, id: activity.NewOpID(s.deps.Clock(), random), command: command}
+	o := &operation{s: s, id: activity.NewOpID(s.deps.Clock(), random), command: command, what: text}
 	if book.Store != "" {
 		o.files = s.deps.Books(book)
 	}
@@ -91,13 +92,13 @@ func (o *operation) end(ctx context.Context, owned bool, run string, err error, 
 	if owned {
 		switch {
 		case ctx.Err() != nil || stopped:
-			o.say(activity.Entry{Event: activity.Stopped, Run: run, Text: "stopped"})
+			o.say(activity.Entry{Event: activity.Stopped, Run: run, Text: "Stopped " + o.what})
 		case err != nil:
-			o.say(activity.Entry{Event: activity.Failed, Run: run, Text: err.Error()})
+			o.say(activity.Entry{Event: activity.Failed, Run: run, Text: "Failed " + o.what + ": " + err.Error()})
 		case failure != "":
-			o.say(activity.Entry{Event: activity.Failed, Run: run, Text: failure})
+			o.say(activity.Entry{Event: activity.Failed, Run: run, Text: "Failed " + o.what + ": " + failure})
 		default:
-			o.say(activity.Entry{Event: activity.Finished, Run: run, Text: "finished"})
+			o.say(activity.Entry{Event: activity.Finished, Run: run, Text: "Finished " + o.what})
 		}
 	}
 	o.mu.Lock()

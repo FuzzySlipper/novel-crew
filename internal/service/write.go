@@ -164,7 +164,7 @@ func (s *Service) run(ctx context.Context, op *operation, bookName string, confi
 	if err != nil {
 		return report, err
 	}
-	op.say(activity.Entry{Event: activity.RunMade, Run: id, Text: fmt.Sprintf("Made run %s: %d scenes at canon %s, written by %s %s", id, len(cfg.Scenes), shortRev(cfg.Canon.Commit), cfg.Roles.Writer.Runner, cfg.Roles.Writer.Model)})
+	op.say(activity.Entry{Event: activity.RunMade, Run: id, Text: fmt.Sprintf("Made run %s: %s at canon %s, written by %s %s", id, plural(len(cfg.Scenes), "scene"), shortRev(cfg.Canon.Commit), cfg.Roles.Writer.Runner, cfg.Roles.Writer.Model)})
 	w, err := s.Write(ctx, bookName, id, "")
 	report.Write = &w
 	if err != nil || w.Failed() {
@@ -272,7 +272,7 @@ func (s *Service) write(ctx context.Context, op *operation, book config.Book, bo
 			break
 		}
 		op.say(activity.Entry{Event: activity.Written, Run: runID, Scene: scene,
-			Text:  fmt.Sprintf("Wrote %s: %d words, %d inventions (%s)", scene, result.Words, result.Inventions, costText(result.CostUSD)),
+			Text:  fmt.Sprintf("Wrote %s: %s, %s (%s)", scene, plural(result.Words, "word"), plural(result.Inventions, "invention"), costText(result.CostUSD)),
 			Words: activity.Int(result.Words), Inventions: activity.Int(result.Inventions), Cost: activity.Cost(result.CostUSD)})
 	}
 	if allCosts {

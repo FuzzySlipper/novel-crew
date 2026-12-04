@@ -94,7 +94,7 @@ func compiledEntry(r CompileReport) activity.Entry {
 			failed++
 		}
 	}
-	text := fmt.Sprintf("Compiled %d scenes at canon %s", len(r.Scenes)-failed, shortRev(r.Canon))
+	text := fmt.Sprintf("Compiled %s at canon %s", plural(len(r.Scenes)-failed, "scene"), shortRev(r.Canon))
 	if failed > 0 {
 		text += fmt.Sprintf("; %d failed", failed)
 	}

@@ -1,82 +1,43 @@
 {{define "content"}}
 {{$p := .}}{{$v := .Data}}
-<div class="head"><h1>{{.Book}}</h1>{{template "revswitch" .}}</div>
-<p class="dim">Canon at {{short $v.Rev}}.</p>
+<div class="head"><h1>{{.Book}}</h1>
+  <nav class="booknav"><a href="/b/{{$p.Book}}/story">The story</a> · <a href="/b/{{$p.Book}}/activity">Everything that happened</a></nav></div>
+<section id="plan-summary" data-live-part>
+<p class="dim">The plan at <code title="canon commit">{{short $v.Rev}}</code>:
+{{with index $v.Lint.Counts "error"}}<a class="problem" href="/b/{{$p.Book}}/story?rev=HEAD#lint">{{.}} problem(s) to fix before the next run</a>{{else}}<span class="good">consistent</span>{{end}}{{with index $v.Lint.Counts "warning"}} · <a href="/b/{{$p.Book}}/story?rev=HEAD#lint">{{.}} warning(s)</a>{{end}}.</p>
+</section>
 
 <section id="pipeline" data-live-part>
-<h2>Pipeline</h2>
+<h2>Where each scene stands</h2>
 {{if $v.PipelineError}}<p class="problem">{{$v.PipelineError}}</p>{{else}}{{template "board" (dict "P" $v.Pipeline "B" $p.Book "Order" $v.Order)}}{{end}}
 </section>
 
 <div class="columns wide-left">
+<div>
 <section id="now" data-live-part>
 <h2>Working now</h2>
 {{template "now" (dict "A" $v.Activity "B" $p.Book)}}
-</section>
-<section id="open-notes" data-live-part>
-<h2>Open notes</h2>
-{{template "notes" (dict "N" $v.Notes "B" $p.Book)}}
 </section>
 <section id="feed" data-live-part>
 <h2>What happened <a class="small" href="/b/{{$p.Book}}/activity">everything</a></h2>
 {{template "feed" (dict "A" $v.Activity "B" $p.Book)}}
 </section>
 </div>
-
-<section>
-<h2>Lint
-  <span class="badge sev-error">{{index $v.Lint.Counts "error"}} errors</span>
-  <span class="badge sev-warning">{{index $v.Lint.Counts "warning"}} warnings</span>
-  <span class="badge sev-info">{{index $v.Lint.Counts "info"}} info</span>
-</h2>
-{{if $v.Lint.Findings}}
-<table class="findings">
-<thead><tr><th>Where</th><th>Severity</th><th>Code</th><th>Message</th></tr></thead>
-<tbody>{{range $v.Lint.Findings}}<tr class="sev-{{.Severity}}"><td class="path">{{.Path}}{{if .Line}}:{{.Line}}{{end}}</td><td>{{.Severity}}</td><td><code>{{.Code}}</code></td><td>{{.Message}}</td></tr>{{end}}</tbody>
-</table>
-{{else}}<p class="good">Clean: compile will accept this canon.</p>{{end}}
-</section>
-
-<div class="columns">
-<section>
-<h2>Reading order <span class="dim">outline</span></h2>
-{{range $v.Chapters}}
-<h3>{{if .Part}}<span class="dim">{{.Part}} ·</span> {{end}}Chapter {{.Number}}{{if .Title}}: {{.Title}}{{end}}</h3>
-<ol class="scenes">
-{{range .Scenes}}<li><a href="/b/{{$p.Book}}/packet/{{.ID}}?rev={{$p.Rev}}"><code>{{.ID}}</code> {{.Title}}</a>
-  <span class="dim">{{.POV}} · {{.Register}}</span>{{if .Shows}} <span class="tag">shows {{join .Events ", "}}</span>{{end}}</li>
-{{else}}<li class="dim">no scenes yet</li>{{end}}
-</ol>
-{{else}}<p class="empty">No outline yet.</p>{{end}}
-</section>
-<section>
-<h2>Story order <span class="dim">timeline</span></h2>
-{{range $v.Periods}}
-<h3>{{.Title}}</h3>
-<ol class="events">
-{{range .Events}}<li><code>{{.ID}}</code> {{.Title}} <span class="dim">{{.Place}}{{if .Time}} · {{.Time}}{{end}}</span>
-  {{if .ShownBy}}<span class="tag">read in {{join .ShownBy ", "}}</span>{{else}}<span class="tag offstage">offstage</span>{{end}}</li>
-{{else}}<li class="dim">no events yet</li>{{end}}
-</ol>
-{{else}}<p class="empty">No timeline yet.</p>{{end}}
-</section>
-</div>
-
-<div class="columns">
-<section>
-<h2>Characters</h2>
-<ul class="plain">{{range $v.Characters}}<li><a href="/b/{{$p.Book}}/character/{{.ID}}?rev={{$p.Rev}}">{{.Title}}</a> <code class="dim">{{.ID}}</code></li>{{else}}<li class="dim">none yet</li>{{end}}</ul>
-<h2>Places</h2>
-<ul class="plain">{{range $v.Places}}<li>{{.Title}} <code class="dim">{{.ID}}</code></li>{{else}}<li class="dim">none yet</li>{{end}}</ul>
+<div>
+<section id="open-notes" data-live-part>
+<h2>Open notes</h2>
+{{template "notes" (dict "N" $v.Notes "B" $p.Book)}}
+<p class="small dim">Leave a note on a <a href="/b/{{$p.Book}}/story">scene or character</a>, or on a passage of a run's prose.</p>
 </section>
 <section id="runs" data-live-part>
 <h2>Runs</h2>
 {{if $v.Runs}}
 <table>
-<thead><tr><th>Run</th><th>Writer</th><th class="num">Written</th><th>Canon</th><th>Made</th></tr></thead>
-<tbody>{{range $v.Runs}}<tr><td><a href="/b/{{$p.Book}}/run/{{.ID}}">{{.ID}}</a></td><td>{{.Writer}}</td><td class="num">{{.Written}}/{{.Scenes}}</td><td><code>{{short .Canon}}</code></td><td class="dim">{{.Created}}</td></tr>{{end}}</tbody>
+<thead><tr><th>Run</th><th>Written by</th><th class="num">Scenes</th><th>Made</th></tr></thead>
+<tbody>{{range $v.Runs}}<tr><td><a href="/b/{{$p.Book}}/run/{{.ID}}">{{.ID}}</a></td><td>{{.Writer}}</td><td class="num">{{.Written}} of {{.Scenes}}</td><td class="dim">{{clock (parseTime .Created)}}</td></tr>{{end}}</tbody>
 </table>
-{{else}}<p class="empty">No runs yet. Make one with <code>novelist run {{.Book}} --config FILE</code>.</p>{{end}}
+{{else}}<p class="empty">No runs yet. Agents make them with <code>novelist run</code>.</p>{{end}}
 </section>
+</div>
 </div>
 {{end}}

@@ -185,3 +185,22 @@ form.noteform .kinds label { margin-right: 0.5rem; font-size: 0.9em; }
 .passage-picked { color: var(--fg); font-style: italic; }
 .live-prose { white-space: pre-wrap; }
 .live-prose::after { content: "▍"; color: var(--accent); animation: blink 1s infinite; }
+.booknav { font-size: 0.92em; }
+.books { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1rem; }
+.book-card { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.8rem 1rem; color: var(--fg); }
+.book-card:hover { border-color: var(--accent); text-decoration: none; }
+.book-card h2 { margin: 0 0 0.4rem; }
+.book-card p { margin: 0.3rem 0; }
+.book-card .pulse, .op .pulse { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--good); margin-right: 0.35rem; animation: blink 1.2s infinite; }
+.meter { height: 0.4rem; background: var(--line); border-radius: 3px; overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--good); }
+.lanes-wrap { overflow-x: auto; }
+table.lanes { width: auto; border-collapse: separate; border-spacing: 0; }
+table.lanes th, table.lanes td { padding: 0.2rem 0.35rem; text-align: center; border-bottom: 1px solid var(--line); }
+table.lanes th.who { text-align: left; white-space: nowrap; position: sticky; left: 0; background: var(--panel); }
+table.lanes th.period { font-weight: 600; color: var(--fg); border-left: 2px solid var(--line); text-align: left; }
+table.lanes th.ev { font-variant-numeric: tabular-nums; min-width: 1.8rem; }
+table.lanes td { height: 1.6rem; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+a.dot { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.offstage-ring { color: var(--dim); }
+abbr.term { text-decoration: underline dotted var(--dim); cursor: help; }

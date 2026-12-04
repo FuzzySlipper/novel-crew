@@ -17,7 +17,7 @@
 {{template "notes" (dict "N" $d.Notes "B" $p.Book)}}
 {{template "noteform" (dict "B" $p.Book "Run" $v.Run "Scene" $v.Scene.ID "Passage" true)}}
 
-<h2>Findings</h2>
+<h2>{{term "Findings"}}</h2>
 {{range $d.Findings}}{{$f := .Finding}}
 <div class="item {{.Class}}" id="{{.ID}}">
   <div><strong>{{.ID}}</strong> <span class="badge sev-{{$f.Severity}}">{{$f.Severity}}</span>{{if $f.Dropped}} <span class="badge">dropped</span>{{end}}{{if and $f.Passage (not .Found) (not $f.Dropped)}} <span class="badge">not located</span>{{end}}</div>
@@ -28,7 +28,7 @@
 </div>
 {{else}}<p class="empty">No findings. Run <code>novelist check {{$p.Book}} {{$v.Run}}</code>.</p>{{end}}
 
-<h2 id="inventions">Inventions and triage</h2>
+<h2 id="inventions">{{term "Inventions"}} and {{term "triage"}}</h2>
 {{if $d.Saved}}<p class="good">Saved.</p>{{end}}
 {{range $d.Problems}}<p class="problem">{{.}}</p>{{end}}
 {{if $d.Inventor}}
@@ -60,7 +60,7 @@
 {{else}}<p class="empty">The writer declared no inventions.</p>{{end}}
 
 {{with $v.Polish}}
-<h2>Polish</h2>
+<h2>{{term "Polish"}}</h2>
 <p class="dim">{{.Register}} register · {{.Words}} words · {{.DialogueParagraphs}} dialogue paragraphs{{if not .ModelMarks}} · figurative tics not marked (no polish role){{end}}</p>
 <table><thead><tr><th>Tic</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Budget</th></tr></thead>
 <tbody>{{$pol := .}}{{range tics}}{{if or (index $pol.Counts .) (budget $pol.Budget .)}}<tr class="{{if has $pol.Over .}}over{{end}}"><td>{{.}}</td><td class="num">{{index $pol.Counts .}}</td><td class="num">{{rate $pol.Rates .}}</td><td class="num">{{budget $pol.Budget .}}</td></tr>{{end}}{{end}}</tbody></table>

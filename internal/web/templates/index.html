@@ -1,14 +1,22 @@
 {{define "content"}}
 <h1>Books</h1>
 {{if not .Data}}
-<p class="empty">No books are configured. Make one with <code>novelist new BOOK --canon DIR --store DIR</code>.</p>
+<p class="empty">No books yet. An agent makes one with <code>novelist new BOOK --canon DIR --store DIR</code>.</p>
 {{else}}
-<table>
-<thead><tr><th>Book</th><th>Canon</th><th>Store</th><th class="num">Runs</th></tr></thead>
-<tbody>
-{{range .Data}}<tr><td><a href="/b/{{.Name}}">{{.Name}}</a></td><td class="path">{{.Canon}}</td><td class="path">{{if .Store}}{{.Store}}{{else}}<span class="dim">none</span>{{end}}</td><td class="num">{{.Runs}}</td></tr>
+<div class="books">
+{{range .Data}}
+<a class="book-card" href="/b/{{.Name}}">
+  <h2>{{.Name}}</h2>
+  {{if .Problem}}<p class="problem small">{{.Problem}}</p>
+  {{else}}
+  <p><strong>{{.Settled}}</strong> of {{.Scenes}} scenes settled{{if .Stale}} · <span class="working-text">{{.Stale}} need rewriting</span>{{end}}</p>
+  <div class="meter"><span style="width: {{percent .Settled .Scenes}}%"></span></div>
+  {{end}}
+  {{range .Working}}<p class="small"><span class="pulse"></span>{{.Actor}} is running {{.Command}}: {{.Last.Text}}</p>{{end}}
+  {{with .Last}}{{if not $.Data}}{{end}}<p class="small dim">Last: {{.Text}} · {{.Actor}}, {{ago .Time}}</p>{{else}}<p class="small dim">Nothing has happened yet.</p>{{end}}
+  <p class="small dim">{{.Runs}} runs{{if .OpenNotes}} · {{.OpenNotes}} open notes{{end}}</p>
+</a>
 {{end}}
-</tbody>
-</table>
+</div>
 {{end}}
 {{end}}

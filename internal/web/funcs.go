@@ -30,7 +30,24 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
-	"clock":     clock,
+	"clock": clock,
+	"term": func(word string) template.HTML {
+		key := strings.ToLower(word)
+		help, ok := glossary[key]
+		if !ok {
+			help = glossary[strings.TrimSuffix(key, "s")]
+		}
+		if help == "" {
+			return template.HTML(template.HTMLEscapeString(word))
+		}
+		return template.HTML(`<abbr class="term" title="` + template.HTMLEscapeString(help) + `">` + template.HTMLEscapeString(word) + `</abbr>`)
+	},
+	"percent": func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a * 100 / b
+	},
 	"noteKinds": func() []string { return service.NoteKinds },
 	"noteHelp":  func(k string) string { return service.NoteKindHelp[k] },
 	"parseTime": func(s string) time.Time { t, _ := time.Parse(time.RFC3339, s); return t },
@@ -161,4 +178,21 @@ var stageHelp = map[string]string{
 	"checked": "Checkers have read the prose against the plan, for length, polish, the plan's beats and continuity.",
 	"triaged": "Every invention (something the writer made up) has a verdict: allowed, or a gap to fix in the plan.",
 	"settled": "Nothing is left open: no invention outside what the scene allows, and no error finding without an answer.",
+}
+
+// glossary explains the tool's words to someone who does not know it, one
+// place for every page.
+var glossary = map[string]string{
+	"brief":            "What the writer model is given for a scene: compiled from the plan by code, never written by hand. Also called the packet.",
+	"packet":           "What the writer model is given for a scene: compiled from the plan by code, never written by hand. Also called the brief.",
+	"invention":        "Something the writer made up because the plan did not say it. Each one is a possible gap in the plan.",
+	"latitude":         "What a scene's plan lets the writer vary freely, such as dialogue wording. An invention inside it is fine.",
+	"finding":          "Something a checker found in the prose: an error, a warning or a note, quoting the passage.",
+	"triage":           "Giving each invention a verdict: allowed by the scene's latitude, fixed in the plan, or a fault of the brief or the writer's instructions.",
+	"verdict":          "What was decided about an invention: allowed, fixed in the plan, the brief left it out, or the writer's instructions.",
+	"run":              "One pass of a writer model over some scenes, from one version of the plan, with everything it wrote and what the checkers found.",
+	"polish":           "Habits of decorative prose (figures, landing lines, explained feelings, triplets, hedges, dialogue beats), counted against a budget per kind of scene.",
+	"unanchored":       "Inventions whose quoted passage is not in the prose, so they cannot be shown where they are.",
+	"outside latitude": "Inventions with a verdict other than allowed: gaps the plan had. The plan is ready when runs stop producing them.",
+	"canon":            "The plan: the world, characters, timeline and scenes, kept in their own repository. It is the final say on what is true.",
 }

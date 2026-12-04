@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$v := .Data}}
-<div class="head"><h1>Packet for <code>{{$v.Scene.ID}}</code> {{$v.Scene.Title}}</h1>{{template "revswitch" .}}</div>
-<p class="dim">Compiled from {{short $v.Rev}} for viewing; nothing is cached. This is what a writer would be given, before the continuity tail and the writer prompt.</p>
+<div class="head"><h1>The writer's {{term "brief"}} for {{$v.Scene.Title}} <code class="dim">{{$v.Scene.ID}}</code></h1>{{template "revswitch" .}}</div>
+<p class="dim">Compiled from the plan at {{short $v.Rev}}, just for showing here. This is what a writer would be given for the scene, before the end of the previous scene and the writer's instructions are added.</p>
 {{if $v.LintErrors}}<p class="problem">The canon has {{$v.LintErrors}} lint errors, so compile would refuse it.</p>{{end}}
 {{if $v.Error}}<p class="problem">{{$v.Error}}</p>{{end}}
 <div class="columns wide-left">

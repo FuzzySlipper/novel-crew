@@ -253,7 +253,7 @@ func (s *Service) check(ctx context.Context, op *operation, book config.Book, bo
 	if err := resume(op, store, runID); err != nil {
 		return report, err
 	}
-	op.say(activity.Entry{Event: activity.Checking, Run: runID, Text: fmt.Sprintf("Checking %d scenes with %s", len(scenes), strings.Join(names, ", "))})
+	op.say(activity.Entry{Event: activity.Checking, Run: runID, Text: fmt.Sprintf("Checking %s with %s", plural(len(scenes), "scene"), strings.Join(names, ", "))})
 	outcomes := make([]outcome, len(tasks))
 	var mu sync.Mutex // serialises usage.jsonl appends
 	sem := make(chan struct{}, checkParallel)
@@ -277,7 +277,7 @@ func (s *Service) check(ctx context.Context, op *operation, book config.Book, bo
 						}
 					}
 					e.Findings = activity.Int(kept)
-					e.Text = fmt.Sprintf("Checked %s for %s: %d findings", t.scene.ID, t.checker, kept)
+					e.Text = fmt.Sprintf("Checked %s for %s: %s", t.scene.ID, t.checker, plural(kept, "finding"))
 				}
 				op.say(e)
 			}()

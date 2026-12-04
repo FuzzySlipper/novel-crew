@@ -32,7 +32,7 @@ func post(t *testing.T, base, path, name string, form url.Values) *http.Response
 func TestActivityOnThePages(t *testing.T) {
 	ts, _ := setup(t)
 	// The runs setup made are in the feed, as the command line's.
-	get(t, ts, "/b/salt", 200, "Working now", "Nothing is running.", "What happened", "Wrote s02: 15 words, 1 inventions", "command line", `href="/b/salt/activity"`, `data-live="/b/salt/live"`)
+	get(t, ts, "/b/salt", 200, "Working now", "Nothing is running.", "What happened", "Wrote s02: 15 words, 1 invention", "command line", `href="/b/salt/activity"`, `data-live="/b/salt/live"`)
 	get(t, ts, "/b/salt/activity", 200, "Made run 20261126-1", "Checked s01 for spec", "changed the plan:", "lint clean")
 	page := get(t, ts, "/b/salt/activity?run=20261126-2&event=written", 200, "Wrote s01", "Wrote s02")
 	if strings.Contains(page, "Made run") || strings.Contains(page, "changed the plan") {
