@@ -8,6 +8,7 @@ import (
 
 	"novel-crew/internal/canon"
 	"novel-crew/internal/report"
+	"novel-crew/internal/service"
 	"novel-crew/internal/writer"
 )
 
@@ -30,6 +31,11 @@ var funcs = template.FuncMap{
 		return m
 	},
 	"clock":   clock,
+	"stages":  func() []string { return service.Stages },
+	"stageName": func(st string) string {
+		return map[string]string{"plan": "Plan", "packet": "Brief", "written": "Written", "checked": "Checked", "triaged": "Verdicts", "settled": "Settled"}[st]
+	},
+	"stageHelp": func(st string) string { return stageHelp[st] },
 	"ago":     func(t time.Time) string { return ago(time.Since(t)) },
 	"dollars": func(c float64) string { return fmt.Sprintf("$%.2f", c) },
 	"lower": strings.ToLower,
@@ -135,4 +141,15 @@ func ago(d time.Duration) string {
 		return fmt.Sprintf("%d hours ago", int(d.Hours()))
 	}
 	return fmt.Sprintf("%d days ago", int(d.Hours()/24))
+}
+
+// stageHelp explains each pipeline stage to someone who does not know the
+// tool.
+var stageHelp = map[string]string{
+	"plan":    "The scene's plan in canon: who is there, what happens, what changes. Done when nothing in it contradicts the rest of the plan.",
+	"packet":  "The brief the writer is given for this scene, compiled from the plan. It goes out of date when the plan changes after the scene was written.",
+	"written": "The scene's prose, from the latest run that includes it.",
+	"checked": "Checkers have read the prose against the plan, for length, polish, the plan's beats and continuity.",
+	"triaged": "Every invention (something the writer made up) has a verdict: allowed, or a gap to fix in the plan.",
+	"settled": "Nothing is left open: no invention outside what the scene allows, and no error finding without an answer.",
 }

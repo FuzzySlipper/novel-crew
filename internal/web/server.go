@@ -51,10 +51,10 @@ func New(load Loader, logger *log.Logger) (*Server, error) {
 		return nil, err
 	}
 	for _, n := range names {
-		if strings.HasSuffix(n, "/layout.html") {
+		if strings.HasSuffix(n, "/layout.html") || strings.HasSuffix(n, "/board.html") {
 			continue
 		}
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, "templates/layout.html", n)
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/board.html", n)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", n, err)
 		}
@@ -198,7 +198,22 @@ func (s *Server) book(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, "book", page{Title: book, Book: book, Rev: rev(r), Live: true, Crumbs: bookCrumbs(book), Data: bookPage{CanonView: v, Activity: act}})
+	data := bookPage{CanonView: v, Activity: act, Order: r.URL.Query().Get("order")}
+	if pv, err := svc.Pipeline(r.Context(), book); err != nil {
+		data.PipelineError = err.Error()
+	} else {
+		if data.Order == "story" {
+			sort.SliceStable(pv.Rows, func(i, j int) bool {
+				a, b := pv.Rows[i].Story, pv.Rows[j].Story
+				if a == 0 || b == 0 {
+					return a != 0 && b == 0
+				}
+				return a < b
+			})
+		}
+		data.Pipeline = pv
+	}
+	s.render(w, r, "book", page{Title: book, Book: book, Rev: rev(r), Live: true, Crumbs: bookCrumbs(book), Data: data})
 }
 
 func (s *Server) character(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +246,10 @@ func (s *Server) packet(w http.ResponseWriter, r *http.Request) {
 
 type bookPage struct {
 	service.CanonView
-	Activity service.ActivityView
+	Activity      service.ActivityView
+	Pipeline      service.PipelineView
+	PipelineError string
+	Order         string // reading (default) or story
 }
 
 type runPage struct {

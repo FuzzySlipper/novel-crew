@@ -1,0 +1,23 @@
+{{define "board"}}{{$book := .B}}{{$v := .P}}
+<div class="board-head">
+  <span><strong>{{len $v.Rows}}</strong> scenes</span>
+  {{range stages}}<span class="dim">{{stageName .}}: <strong>{{index $v.Counts .}}</strong></span>{{end}}
+  <span class="order">Order: <a href="?order=reading#pipeline"{{if ne $.Order "story"}} class="on"{{end}}>as read</a> <a href="?order=story#pipeline"{{if eq $.Order "story"}} class="on"{{end}}>as it happened</a></span>
+</div>
+{{if $v.LintErrors}}<p class="problem">The plan has {{$v.LintErrors}} problem(s) lint calls errors, so no new run can start until they are fixed.</p>{{end}}
+<table class="board">
+<thead><tr><th>Scene</th>{{range stages}}<th title="{{stageHelp .}}">{{stageName .}}</th>{{end}}<th>Next</th></tr></thead>
+<tbody>
+{{range $v.Rows}}<tr{{if .Stale}} class="stale-row"{{end}}>
+  <td class="scene"><span class="dim">{{if eq $.Order "story"}}{{if .Story}}{{.Story}}{{else}}–{{end}}{{else}}{{.Number}}{{end}}</span> <a href="/b/{{$book}}/packet/{{.Scene.ID}}?rev=HEAD">{{if .Scene.Title}}{{.Scene.Title}}{{else}}{{.Scene.ID}}{{end}}</a>{{if .POV}}<div class="dim small">{{.POV}}</div>{{end}}</td>
+  {{range .Cells}}<td class="cell c-{{.State}}">{{if .Says}}{{if .Link}}<a href="{{.Link}}">{{.Says}}</a>{{else}}{{.Says}}{{end}}{{end}}
+    {{if .Details}}<details><summary class="small">why</summary><ul class="small">{{range .Details}}<li>{{.}}</li>{{end}}</ul></details>{{end}}</td>{{end}}
+  <td class="next">{{.Status}}</td>
+</tr>{{else}}<tr><td colspan="8" class="empty">No scenes in the outline yet.</td></tr>{{end}}
+</tbody>
+</table>
+{{if $v.Outside}}
+<p class="small dim">Inventions outside latitude, run by run (what says the plan is ready when it reaches zero):
+{{range $i, $o := $v.Outside}}{{if $i}} → {{end}}<a href="/b/{{$book}}/run/{{$o.Run}}" title="{{$o.Writer}}, {{$o.Scenes}} scenes">{{$o.Outside}}{{if $o.Untriaged}} <span class="dim">(+{{$o.Untriaged}} untriaged)</span>{{end}}</a>{{end}}</p>
+{{end}}
+{{end}}

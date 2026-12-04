@@ -59,7 +59,8 @@ func TestStopFromThePages(t *testing.T) {
 }
 
 func TestLiveStreamSaysWhenSomethingHappens(t *testing.T) {
-	ts, _, svc := setupWith(t, fake)
+	f := setupWith(t, fake)
+	ts, svc := f.ts, f.svc
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", ts.URL+"/b/salt/live", nil)

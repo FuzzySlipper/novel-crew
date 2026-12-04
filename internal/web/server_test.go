@@ -47,11 +47,18 @@ func fake() model.Runner {
 
 func setup(t *testing.T) (*httptest.Server, string) {
 	t.Helper()
-	ts, store, _ := setupWith(t, fake)
-	return ts, store
+	f := setupWith(t, fake)
+	return f.ts, f.store
 }
 
-func setupWith(t *testing.T, runner func() model.Runner) (*httptest.Server, string, *service.Service) {
+type fixture struct {
+	ts    *httptest.Server
+	store string
+	repo  string // the canon repository
+	svc   *service.Service
+}
+
+func setupWith(t *testing.T, runner func() model.Runner) fixture {
 	t.Helper()
 	repo, store := canontest.GitRepo(t), t.TempDir()
 	cfg := config.Config{Books: map[string]config.Book{"salt": {Name: "salt", Canon: repo, Store: store}}}
@@ -74,7 +81,7 @@ func setupWith(t *testing.T, runner func() model.Runner) (*httptest.Server, stri
 	srv.poll = 20 * time.Millisecond
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	return ts, store, svc
+	return fixture{ts: ts, store: store, repo: repo, svc: svc}
 }
 
 func get(t *testing.T, ts *httptest.Server, path string, status int, wants ...string) string {

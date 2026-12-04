@@ -3,6 +3,11 @@
 <div class="head"><h1>{{.Book}}</h1>{{template "revswitch" .}}</div>
 <p class="dim">Canon at {{short $v.Rev}}.</p>
 
+<section id="pipeline" data-live-part>
+<h2>Pipeline</h2>
+{{if $v.PipelineError}}<p class="problem">{{$v.PipelineError}}</p>{{else}}{{template "board" (dict "P" $v.Pipeline "B" $p.Book "Order" $v.Order)}}{{end}}
+</section>
+
 <div class="columns wide-left">
 <section id="now" data-live-part>
 <h2>Working now</h2>
