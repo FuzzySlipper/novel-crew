@@ -1,15 +1,17 @@
+/* Dark unless someone picks light with the switch in the header. */
 :root {
+  color-scheme: dark;
+  --bg: #17181a; --fg: #e6e3dd; --dim: #9a958c; --line: #2d2f33; --panel: #1f2023;
+  --accent: #8db8e3; --good: #7cc49a; --error: #f08b82; --warning: #e7ae62; --note: #a9b9cc;
+  --inv: #5a4b17; --mark: #1f4157; --f-error: #5d2522; --f-warning: #5a3d16; --f-note: #2e3a4a;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
   --bg: #fbfaf7; --fg: #1d1c1a; --dim: #6b6862; --line: #e4e0d8; --panel: #ffffff;
   --accent: #2f5d8a; --good: #2e7d4f; --error: #b3261e; --warning: #a15c00; --note: #4b5d73;
   --inv: #fde9a8; --mark: #d9ecf7; --f-error: #f8d0cc; --f-warning: #fbe0c2; --f-note: #dde4ee;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17181a; --fg: #e6e3dd; --dim: #9a958c; --line: #2d2f33; --panel: #1f2023;
-    --accent: #8db8e3; --good: #7cc49a; --error: #f08b82; --warning: #e7ae62; --note: #a9b9cc;
-    --inv: #5a4b17; --mark: #1f4157; --f-error: #5d2522; --f-warning: #5a3d16; --f-note: #2e3a4a;
-  }
-}
+button.theme { background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 999px; padding: 0 0.5rem; cursor: pointer; font: inherit; font-size: 0.85em; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); text-decoration: none; }

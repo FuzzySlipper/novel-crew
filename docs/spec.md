@@ -841,7 +841,8 @@ across machines; it prints the addresses it can be reached at, and reads the
 configuration again on every request, so a book made with `novelist new`
 appears without a restart. The pages are server-rendered HTML, CSS and a
 little script, all inside the binary, with nothing fetched from the
-internet. They have no login: anyone who can reach the port can read the
+internet. They are dark unless a person picks light with the switch in
+the header, which their browser remembers (Patch, 2026-12-04). They have no login: anyone who can reach the port can read the
 books' canon and runs, save triage and leave notes, so it belongs on a
 trusted network. A form posted from another site is refused.
 

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · novelist</title>
 <link rel="stylesheet" href="/static/style.css">
+<script>if (localStorage.getItem("novelist-theme") === "light") document.documentElement.dataset.theme = "light";</script>
 </head>
 <body{{if and .Live .Book}} data-live="/b/{{.Book}}/live"{{end}}>
 <header class="top">
@@ -12,6 +13,7 @@
   <nav class="crumbs">{{range .Crumbs}}<span class="sep">/</span>{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}{{end}}</nav>
   <span class="spacer"></span>
   {{if and .Live .Book}}<span class="live-dot" title="This page updates itself as work happens">live</span>{{end}}
+  <button type="button" class="theme" data-theme-toggle title="Switch between dark and light pages">light</button>
   <details class="who">
     <summary>{{if .Name}}{{.Name}}{{else}}Who are you?{{end}}</summary>
     <form method="post" action="/name" class="inline">

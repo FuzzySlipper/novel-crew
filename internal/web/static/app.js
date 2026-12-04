@@ -71,3 +71,18 @@ if (passageField) {
     show.classList.add("passage-picked");
   });
 }
+
+// The pages are dark unless someone picks light; the choice stays in this
+// browser.
+const themeToggle = document.querySelector("[data-theme-toggle]");
+if (themeToggle) {
+  const label = () => { themeToggle.textContent = document.documentElement.dataset.theme === "light" ? "dark" : "light"; };
+  label();
+  themeToggle.addEventListener("click", () => {
+    const light = document.documentElement.dataset.theme !== "light";
+    if (light) document.documentElement.dataset.theme = "light";
+    else delete document.documentElement.dataset.theme;
+    localStorage.setItem("novelist-theme", light ? "light" : "dark");
+    label();
+  });
+}
