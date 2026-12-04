@@ -37,8 +37,15 @@ type operation struct {
 	id      string
 	command string
 
-	mu  sync.Mutex
-	err error // the first failure to record an event
+	mu      sync.Mutex
+	err     error // the first failure to record an event
+	stopped bool  // work stopped because it was asked to
+}
+
+func (o *operation) markStopped() {
+	o.mu.Lock()
+	o.stopped = true
+	o.mu.Unlock()
 }
 
 // begin starts an operation for a book, or joins the one ctx carries;
@@ -81,9 +88,12 @@ func (o *operation) say(e activity.Entry) {
 // cancelled, failed when err or failure is set, finished otherwise. It
 // returns err, or the failure to record the activity if there was one.
 func (o *operation) end(ctx context.Context, owned bool, run string, err error, failure string) error {
+	o.mu.Lock()
+	stopped := o.stopped
+	o.mu.Unlock()
 	if owned {
 		switch {
-		case ctx.Err() != nil:
+		case ctx.Err() != nil || stopped:
 			o.say(activity.Entry{Event: activity.Stopped, Run: run, Text: "stopped"})
 		case err != nil:
 			o.say(activity.Entry{Event: activity.Failed, Run: run, Text: err.Error()})

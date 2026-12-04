@@ -47,6 +47,8 @@ const usage = `usage: novelist COMMAND ...
           run checkers over a run's written scenes (default: all it has)
   report  BOOK RUN [--against RUN] [--format markdown|json]
           counts, inventions, triage, findings, polish and cost; writes report.md
+  stop    BOOK RUN [--format text|json]
+          ask a run's work, in any process, to stop before its next model call
 
 Not built yet: trim, route.
 
@@ -123,6 +125,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.write(ctx, args[1:])
 	case cmd == "check":
 		return e.check(ctx, args[1:])
+	case cmd == "stop":
+		return e.stop(ctx, args[1:])
 	case cmd == "report":
 		return e.report(ctx, args[1:])
 	case planned[cmd]:
@@ -673,6 +677,36 @@ func (e env) report(ctx context.Context, args []string) int {
 	} else {
 		fmt.Fprint(e.stdout, res.Markdown)
 		fmt.Fprintf(e.stderr, "written to %s\n", res.Path)
+	}
+	return exitOK
+}
+
+func (e env) stop(ctx context.Context, args []string) int {
+	fs := e.flagSet("stop")
+	format := fs.String("format", "text", "output format: text or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 2 {
+		fmt.Fprintln(e.stderr, "novelist stop: want BOOK RUN")
+		return exitUsage
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	res, err := svc.Stop(ctx, positional[0], positional[1])
+	if err != nil {
+		return e.fail(err)
+	}
+	switch {
+	case *format == "json":
+		writeJSON(e.stdout, res)
+	case res.Already:
+		fmt.Fprintf(e.stdout, "run %s was already asked to stop, by %s at %s\n", res.Run, res.Stop.By, res.Stop.At)
+	default:
+		fmt.Fprintf(e.stdout, "asked run %s to stop: work on it stops before its next model call, and the next write or check resumes it\n", res.Run)
 	}
 	return exitOK
 }

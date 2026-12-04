@@ -250,6 +250,9 @@ func (s *Service) check(ctx context.Context, op *operation, book config.Book, bo
 			tasks = append(tasks, task{sc, n})
 		}
 	}
+	if err := resume(op, store, runID); err != nil {
+		return report, err
+	}
 	op.say(activity.Entry{Event: activity.Checking, Run: runID, Text: fmt.Sprintf("Checking %d scenes with %s", len(scenes), strings.Join(names, ", "))})
 	outcomes := make([]outcome, len(tasks))
 	var mu sync.Mutex // serialises usage.jsonl appends
@@ -278,8 +281,8 @@ func (s *Service) check(ctx context.Context, op *operation, book config.Book, bo
 				}
 				op.say(e)
 			}()
-			if ctx.Err() != nil {
-				o.err = ctx.Err()
+			if why, stop := op.shouldStop(ctx, store, runID); stop {
+				o.err = errors.New("not checked: " + why)
 				outcomes[i] = o
 				return
 			}

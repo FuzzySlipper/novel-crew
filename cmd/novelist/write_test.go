@@ -20,6 +20,9 @@ type fakeWriter struct {
 	calls  []model.Request
 	checks []string
 	bad    map[string]int
+	// during, when set, runs while the writer writes a scene, as another
+	// process could.
+	during func(scene string)
 }
 
 var sceneTitle = regexp.MustCompile(`(?m)^# (s[0-9]+):`)
@@ -42,6 +45,9 @@ func (f *fakeWriter) run(_ context.Context, req model.Request) (model.Response, 
 		return model.Response{Text: fmt.Sprintf(`<marks>[{"tic": "figure", "passage": "The closing lines of %s, where a gull called Wim lands."}]</marks>`, scene), Usage: usage}, nil
 	}
 	f.calls = append(f.calls, req)
+	if f.during != nil {
+		f.during(scene)
+	}
 	if f.bad[scene] > 0 {
 		f.bad[scene]--
 		return model.Response{Text: "Sure! Here is the scene.", Usage: usage}, nil

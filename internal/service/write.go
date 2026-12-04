@@ -236,12 +236,15 @@ func (s *Service) write(ctx context.Context, op *operation, book config.Book, bo
 	for i := 1; i < len(order); i++ {
 		previous[order[i]] = order[i-1]
 	}
+	if err := resume(op, store, runID); err != nil {
+		return WriteReport{}, err
+	}
 	w := sceneWriter{s: s, op: op, store: store, cfg: cfg, runner: runner, system: system}
 	allCosts := true
 	var total float64
 	for _, scene := range targets {
-		if ctx.Err() != nil {
-			report.Stopped = "stopped before " + scene
+		if why, stop := op.shouldStop(ctx, store, runID); stop {
+			report.Stopped = fmt.Sprintf("stopped before %s: %s", scene, why)
 			break
 		}
 		result := WriteResult{Scene: scene}
@@ -315,6 +318,9 @@ func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.
 	var cost float64
 	costKnown := true
 	for attempt := 1; attempt <= 2; attempt++ {
+		if why, stop := w.op.shouldStop(ctx, w.store, id); stop && attempt > 1 {
+			return errors.New("stopped before asking again: " + why)
+		}
 		result.Attempts = attempt
 		start := w.s.deps.Clock()
 		resp, err := w.runner.Run(ctx, model.Request{System: w.system, Prompt: prompt, Model: w.cfg.Roles.Writer.Model, Settings: w.cfg.Roles.Writer.Settings})

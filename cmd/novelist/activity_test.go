@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"novel-crew/internal/activity"
@@ -87,5 +88,58 @@ func TestFailedWriteIsRecorded(t *testing.T) {
 	last := entries[len(entries)-1]
 	if !retried || last.Event != activity.Failed || last.Run != "20261126-1" {
 		t.Errorf("retried %v, last = %+v", retried, last)
+	}
+}
+
+func TestStopFromAnotherProcess(t *testing.T) {
+	h := newHarness(t)
+	other := newHarness(t) // another process, on the same books and store
+	other.env.getenv = func(k string) string {
+		if k == "NOVELIST_ACTOR" {
+			return "patch"
+		}
+		return h.env.getenv(k)
+	}
+	h.writer.during = func(scene string) {
+		if scene == "s02" {
+			if code, out, errOut := other.run("stop", "salt-git", "20261126-1"); code != exitOK || !strings.Contains(out, "asked run 20261126-1 to stop") {
+				t.Errorf("stop: %d %s%s", code, out, errOut)
+			}
+		}
+	}
+	code, out, _ := h.run("run", "salt-git", "--config", h.config(t, runConfig), "--scenes", "s01..s03")
+	if code == exitOK || !strings.Contains(out, "stopped before s03: patch asked it to stop") {
+		t.Errorf("code %d:\n%s", code, out)
+	}
+	// The call in flight finished and was kept.
+	h.runFile(t, "20261126-1", "prose/s02.md")
+	if _, err := os.Stat(filepath.Join(h.store, "runs", "20261126-1", "prose", "s03.md")); err == nil {
+		t.Error("s03 was written after the stop")
+	}
+	entries := h.activity(t)
+	var asked bool
+	for _, e := range entries {
+		asked = asked || (e.Event == activity.StopAsked && e.Actor == "patch" && e.Command == "stop")
+	}
+	if last := entries[len(entries)-1]; !asked || last.Event != activity.Stopped || last.Command != "run" {
+		t.Errorf("asked %v, last %+v", asked, last)
+	}
+
+	// Asking again says so; writing resumes and clears the stop.
+	h.writer.during = nil
+	if _, out, _ := h.run("stop", "salt-git", "20261126-1"); !strings.Contains(out, "already asked to stop, by patch") {
+		t.Errorf("second stop: %s", out)
+	}
+	if code, out, errOut := h.run("write", "salt-git", "20261126-1"); code != exitOK {
+		t.Fatalf("resume: %d %s%s", code, out, errOut)
+	}
+	h.runFile(t, "20261126-1", "prose/s03.md")
+	entries = h.activity(t)
+	var resumed bool
+	for _, e := range entries {
+		resumed = resumed || (e.Event == activity.Resumed && strings.Contains(e.Text, "which patch had stopped"))
+	}
+	if last := entries[len(entries)-1]; !resumed || last.Event != activity.Finished {
+		t.Errorf("resumed %v, last %+v", resumed, last)
 	}
 }

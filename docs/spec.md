@@ -902,9 +902,9 @@ shows state updates itself.
 
 A person can stop work from the pages; it is the one control they keep,
 because work costs money. Stopping writes `<store>/runs/<run>/stop` (who asked
-and when). The service checks for it before every model call, and finishes
-with `stopped` without starting another; the call in flight completes and is
-kept. It works the same for a command in an agent's terminal and anything
+and when). The service checks for it before each scene it writes or checks
+and before asking a writer again, and finishes with `stopped` without
+starting another call; the call in flight completes and is kept. It works the same for a command in an agent's terminal and anything
 else, since it is a file and not a signal. `novelist stop BOOK RUN` does the
 same from the command line. The next `write` or `check` on the run removes
 the file and records who resumed it.
