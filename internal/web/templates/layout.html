@@ -77,6 +77,13 @@
 </li>{{else}}<li class="dim">No notes.</li>{{end}}
 </ul>
 {{end}}
+{{define "roundcard"}}{{$r := .R}}
+<div class="round-card state-{{$r.State}}" id="{{$r.ID}}">
+  <div><a href="/b/{{.B}}/questions/{{$r.ID}}"><strong>{{$r.Title}}</strong></a> <span class="badge state-{{$r.State}}">{{roundState $r.State}}</span></div>
+  <div class="small dim">{{if $r.Interview}}The interview{{else}}Asked by {{$r.By}}{{end}}, {{clock (parseTime $r.At)}} · {{len $r.Questions}} question{{if ne (len $r.Questions) 1}}s{{end}}{{with $r.Waiting}}, {{.}} waiting{{end}}</div>
+  {{with $r.Why}}<div class="small">{{.}}</div>{{end}}
+</div>
+{{end}}
 {{define "noteform"}}
 <form method="post" action="/b/{{.B}}/notes" class="noteform">
   <input type="hidden" name="back" value="" data-back>

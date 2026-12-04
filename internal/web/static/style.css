@@ -206,3 +206,31 @@ table.lanes td { height: 1.6rem; background: linear-gradient(var(--line), var(--
 a.dot { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .offstage-ring { color: var(--dim); }
 abbr.term { text-decoration: underline dotted var(--dim); cursor: help; }
+
+/* Questions */
+.callout { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); padding: 0.6rem 1rem 0.8rem; border-radius: 6px; margin: 0.8rem 0 1rem; }
+.callout h2 { margin-top: 0.4rem; }
+.callout.interview { border-left-color: var(--good); }
+form.answers button { display: inline-block; background: var(--accent); color: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 0.35rem 1rem; font: inherit; cursor: pointer; }
+form.answers button.secondary { background: none; color: var(--accent); }
+a.button:hover { text-decoration: none; }
+.round-card { padding: 0.45rem 0.6rem; border-left: 3px solid var(--line); margin: 0.35rem 0; }
+.round-card.state-waiting { border-left-color: var(--warning); }
+.round-card.state-used { border-left-color: var(--good); }
+.badge.state-waiting { color: var(--warning); border-color: var(--warning); }
+.badge.state-answered { color: var(--accent); border-color: var(--accent); }
+.badge.state-used { color: var(--good); border-color: var(--good); }
+.why { font-size: 1.02em; max-width: 46rem; }
+nav.sections { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.8rem 0; }
+nav.sections a { border: 1px solid var(--line); border-radius: 999px; padding: 0.1rem 0.7rem; font-size: 0.9em; }
+nav.sections a.current { border-color: var(--accent); background: var(--panel); font-weight: 600; }
+form.answers { max-width: 46rem; }
+.question { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 1rem 0.8rem; margin: 0.7rem 0; }
+.question.answered { border-left: 3px solid var(--good); }
+.question h3 { font-size: 1.02rem; }
+.question textarea { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 0.4rem; font: inherit; }
+.question .options { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; margin: 0.3rem 0 0.5rem; }
+.question label.pass { display: block; margin-top: 0.3rem; }
+.answer-text { white-space: pre-wrap; }
+.form-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+p.saved { margin: 0.6rem 0; }

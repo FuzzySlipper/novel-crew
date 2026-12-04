@@ -12,7 +12,7 @@ import (
 	"regexp"
 )
 
-//go:embed writer/*.md check/*/*.md
+//go:embed writer/*.md check/*/*.md interview/*.yml
 var files embed.FS
 
 var name = regexp.MustCompile(`^[a-z]+(/[a-z]+)*/v[0-9]+$`)
@@ -28,4 +28,17 @@ func Get(n string) (text, sum string, err error) {
 	}
 	h := sha256.Sum256(data)
 	return string(data), hex.EncodeToString(h[:]), nil
+}
+
+// InterviewVersion is the interview a book starts with. Like a prompt, a
+// version is never edited once a book has been asked it.
+const InterviewVersion = "interview/v1"
+
+// Interview returns the interview's first round, as YAML, and its version.
+func Interview() ([]byte, string, error) {
+	data, err := fs.ReadFile(files, InterviewVersion+".yml")
+	if err != nil {
+		return nil, "", fmt.Errorf("no interview %s", InterviewVersion)
+	}
+	return data, InterviewVersion, nil
 }

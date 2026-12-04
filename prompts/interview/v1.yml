@@ -1,0 +1,109 @@
+# The interview a book starts with: the same first round for every book,
+# asked by code. A person may pass on anything but the first question; an
+# agent decides what a pass leaves open, and asks again in a later round
+# only what it cannot decide.
+title: Getting started
+why: >-
+  These questions are the same for every book. Answer what you have an
+  answer for, in your own words; pass on the rest and the planner will
+  decide, or ask you again later. Nothing here is final.
+questions:
+  - section: The idea
+    text: What is the story?
+    help: >-
+      As much as comes to mind: the premise, the people, the feeling you are
+      after, scenes you can already see. A paragraph is enough; a page is
+      welcome.
+    kind: text
+    required: true
+  - section: The idea
+    text: What made you want to write it?
+    help: The itch it scratches, or what other books in its genre never do.
+    kind: text
+
+  - section: Shape
+    text: How long should it be?
+    kind: choice
+    options: [A short story, A novella, A novel, One volume of a series, You decide]
+  - section: Shape
+    text: What genre is it, in your words?
+    help: Mixes and odd spins welcome, such as "a cozy builder's tale in an isekai".
+    kind: text
+  - section: Shape
+    text: Which books or authors should it feel like, and what about them?
+    help: >-
+      Say what you like about them: the pace, how a character thinks, the
+      jokes. The planner turns that into a description of the style, not an
+      instruction to imitate anyone.
+    kind: text
+
+  - section: People
+    text: Who is the main character, and where are they at the start?
+    help: Who they were, what they want, what is missing.
+    kind: text
+  - section: People
+    text: Who else matters?
+    help: A line each is plenty. The planner fills out the cast.
+    kind: text
+  - section: People
+    text: Is there a relationship at the centre of it?
+    help: Between whom, what kind, and where it should get to.
+    kind: text
+  - section: People
+    text: If there is a romance, how fast should it move?
+    kind: choice
+    options: [There is no romance, A slow burn, Steady, Fast, You decide]
+
+  - section: World
+    text: Where and when does it happen?
+    help: A real place and time, an invented one, or a mix with a real flavour.
+    kind: text
+  - section: World
+    text: What technology is there?
+    kind: text
+  - section: World
+    text: Is there magic, and what can it not do?
+    help: The limits matter more than the powers.
+    kind: text
+  - section: World
+    text: Is there anything this world must never have?
+    help: Tropes, kinds of people, kinds of plot.
+    kind: text
+
+  - section: Telling
+    text: Whose eyes do we see through?
+    kind: choice
+    options: ["One character, closely", Several characters in turn, First person, An all-seeing narrator, You decide]
+  - section: Telling
+    text: Past or present tense?
+    kind: choice
+    options: [Past, Present, A mix with a rule to it, You decide]
+  - section: Telling
+    text: What should the tone be, in a few words?
+    kind: text
+  - section: Telling
+    text: How much humour?
+    kind: choice
+    options: [None, Dry, Warm, Broad, You decide]
+  - section: Telling
+    text: What should get detail that other books would skip?
+    help: A craft, a place, fights, food, the way a character thinks.
+    kind: text
+
+  - section: Lines
+    text: What is this story not?
+    help: Things a reader might expect from the genre that it should not do.
+    kind: text
+  - section: Lines
+    text: Is there anything to keep off the page?
+    kind: text
+  - section: Lines
+    text: How should it end?
+    kind: choice
+    options: [Happily, Bittersweet, Open, You decide]
+
+  - section: Working
+    text: How often should the agents ask you things?
+    help: They always tell you what they did; this is about asking before they decide.
+    kind: choice
+    options: [Only the big things, Now and then, Often]

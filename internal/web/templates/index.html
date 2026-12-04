@@ -15,6 +15,7 @@
   {{range .Working}}<p class="small"><span class="pulse"></span>{{.Actor}} is running {{.Command}}: {{.Last.Text}}</p>{{end}}
   {{with .Last}}{{if not $.Data}}{{end}}<p class="small dim">Last: {{.Text}} · {{.Actor}}, {{ago .Time}}</p>{{else}}<p class="small dim">Nothing has happened yet.</p>{{end}}
   <p class="small dim">{{.Runs}} runs{{if .OpenNotes}} · {{.OpenNotes}} open notes{{end}}</p>
+  {{with .Waiting}}<p class="small working-text">{{.}} question{{if ne . 1}}s{{end}} waiting for you</p>{{end}}
 </a>
 {{end}}
 </div>

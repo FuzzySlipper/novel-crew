@@ -30,9 +30,9 @@ const usage = `usage: novelist COMMAND ...
 
   serve   [--listen ADDR]
           web pages for canon, runs and triage (default 0.0.0.0:7480, the LAN)
-  new     BOOK --canon DIR --store DIR [--title TITLE] [--format text|json]
+  new     BOOK --canon DIR --store DIR [--title TITLE] [--interview] [--format text|json]
           make a book: a committed canon repository, a store, and its entry
-          in the configuration
+          in the configuration; --interview asks the interview's first round
   lint    BOOK [--canon REV | --worktree] [--format text|json] [--fail-on SEVERITY]
           canon checks: references, order, changes against derived state
   compile BOOK [--canon REV] [--scenes RANGE] [--format text|json]
@@ -51,6 +51,13 @@ const usage = `usage: novelist COMMAND ...
           the notes people left on the pages, for agents to answer
   notes   BOOK take NOTE | BOOK close NOTE --said TEXT [--commit REV] [--run RUN]
           mark a note as being worked on, or answer it
+  questions BOOK [--waiting | --answered] [--round ROUND] [--format text|json]
+          the questions agents asked people, and their answers
+  questions BOOK ask --file FILE | --text TEXT [--help-text TEXT] [--choices A,B,… [--many]] [--on SCENE|PAGE] [--run RUN]
+          ask a person a round of questions, or one, on the pages
+  questions BOOK interview | BOOK wait ROUND [--timeout DURATION] | BOOK use QUESTION --said TEXT [--commit REV]
+          ask the interview; wait for a round's answers (exit 4 at the
+          timeout); say what came of an answer
   stop    BOOK RUN [--format text|json]
           ask a run's work, in any process, to stop before its next model call
 
@@ -68,7 +75,7 @@ the command line's.
 
 Exit codes: 0 ran, 1 a lint finding at or above --fail-on, or compile refused
 the canon or failed a scene, 2 usage error, 3 the configuration or canon could
-not be read.
+not be read, 4 questions wait timed out before the round was answered.
 `
 
 // Exit codes, as den-wiki lint uses them.
@@ -131,6 +138,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.check(ctx, args[1:])
 	case cmd == "notes":
 		return e.notes(ctx, args[1:])
+	case cmd == "questions":
+		return e.questions(ctx, args[1:])
 	case cmd == "stop":
 		return e.stop(ctx, args[1:])
 	case cmd == "report":
@@ -303,6 +312,7 @@ func (e env) newBook(ctx context.Context, args []string) int {
 	canonDir := fs.String("canon", "", "directory for the new canon repository (missing or empty)")
 	storeDir := fs.String("store", "", "directory for the book's store (missing or empty)")
 	title := fs.String("title", "", "the book's title (default: from its name)")
+	interview := fs.Bool("interview", false, "ask the interview's first round, for a person to answer on the pages")
 	format := fs.String("format", "text", "output format: text or json")
 	positional, err := parse(fs, args)
 	if err != nil {
@@ -321,9 +331,23 @@ func (e env) newBook(ctx context.Context, args []string) int {
 		fmt.Fprintln(e.stderr, "novelist:", err)
 		return exitRead
 	}
-	res, err := service.New(cfg, e.deps).NewBook(ctx, path, positional[0], *title, *canonDir, *storeDir)
+	svc := service.New(cfg, e.deps)
+	res, err := svc.NewBook(ctx, path, positional[0], *title, *canonDir, *storeDir)
 	if err != nil {
 		return e.fail(err)
+	}
+	if *interview {
+		// The configuration now has the book in it.
+		cfg, _, err := e.loadConfig()
+		if err != nil {
+			fmt.Fprintln(e.stderr, "novelist:", err)
+			return exitRead
+		}
+		r, err := service.New(cfg, e.deps).Interview(ctx, res.Book)
+		if err != nil {
+			return e.fail(err)
+		}
+		res.Interview = r.ID
 	}
 	if *format == "json" {
 		writeJSON(e.stdout, res)
@@ -335,6 +359,9 @@ func (e env) newBook(ctx context.Context, args []string) int {
 	fmt.Fprintf(e.stdout, "  config  %s\n", res.Config)
 	for _, f := range res.Findings {
 		fmt.Fprintln(e.stdout, "  "+f.String())
+	}
+	if res.Interview != "" {
+		fmt.Fprintf(e.stdout, "  asked   the interview, round %s: novelist questions %s wait %s\n", res.Interview, res.Book, res.Interview)
 	}
 	fmt.Fprintf(e.stdout, "Write pages under %s/wiki, then: novelist lint %s --worktree\n", res.Canon, res.Book)
 	return exitOK

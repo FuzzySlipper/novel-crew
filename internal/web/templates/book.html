@@ -1,7 +1,20 @@
 {{define "content"}}
 {{$p := .}}{{$v := .Data}}
 <div class="head"><h1>{{.Book}}</h1>
-  <nav class="booknav"><a href="/b/{{$p.Book}}/story">The story</a> · <a href="/b/{{$p.Book}}/activity">Everything that happened</a></nav></div>
+  <nav class="booknav"><a href="/b/{{$p.Book}}/story">The story</a> · <a href="/b/{{$p.Book}}/activity">Everything that happened</a> · <a href="/b/{{$p.Book}}/questions">Questions</a></nav></div>
+<section id="waiting-questions" data-live-part>
+{{with $v.Interview}}<div class="callout interview">
+  <h2>{{if lt .Waiting (len .Questions)}}Go on with the interview{{else}}Start with the interview{{end}}</h2>
+  <p>{{len .Questions}} questions about the story you want, in {{len .Sections}} short parts. Answer what you can and pass on the rest; it saves as you go.{{if lt .Waiting (len .Questions)}} {{.Waiting}} still wait.{{end}}</p>
+  <p><a class="button" href="/b/{{$p.Book}}/questions/{{.ID}}">{{if lt .Waiting (len .Questions)}}Go on{{else}}Begin{{end}}</a></p>
+</div>{{end}}
+{{if $v.Waiting}}<div class="callout">
+<h2>Questions for you</h2>
+{{range $v.Waiting}}{{template "roundcard" (dict "R" . "B" $p.Book)}}{{end}}
+<p class="small"><a href="/b/{{$p.Book}}/questions">Every question asked so far</a></p>
+</div>{{end}}
+</section>
+
 <section id="plan-summary" data-live-part>
 <p class="dim">The plan at <code title="canon commit">{{short $v.Rev}}</code>:
 {{with index $v.Lint.Counts "error"}}<a class="problem" href="/b/{{$p.Book}}/story?rev=HEAD#lint">{{.}} problem(s) to fix before the next run</a>{{else}}<span class="good">consistent</span>{{end}}{{with index $v.Lint.Counts "warning"}} · <a href="/b/{{$p.Book}}/story?rev=HEAD#lint">{{.}} warning(s)</a>{{end}}.</p>

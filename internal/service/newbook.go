@@ -25,6 +25,8 @@ type NewBookResult struct {
 	Config   string         `json:"config"`
 	Files    []string       `json:"files"`
 	Findings []diag.Finding `json:"findings"`
+	// Interview is the round the interview was asked in, with --interview.
+	Interview string `json:"interview,omitempty"`
 }
 
 var slugName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

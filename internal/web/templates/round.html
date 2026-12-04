@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$p := .}}{{$v := .Data}}
+<div class="head"><h1>{{$v.Title}}</h1><span class="badge state-{{$v.State}}">{{roundState $v.State}}</span></div>
+<p class="dim small">{{if $v.Interview}}The interview every book starts with{{else}}Asked by {{$v.By}}{{end}}, {{clock (parseTime $v.At)}}.</p>
+{{with $v.Why}}<p class="why">{{.}}</p>{{end}}
+
+<section id="round-state" data-live-part>
+{{if and $v.Saved (ne $v.State "waiting")}}<p class="saved good">Every question is answered. The agents take it from here; this page shows what they make of each answer.</p>
+{{else if $v.Saved}}<p class="saved good">Saved. {{$v.Waiting}} still {{if eq $v.Waiting 1}}waits{{else}}wait{{end}} for an answer; you can stop and come back at any time.</p>{{end}}
+{{with $v.Sections}}<nav class="sections">{{range .}}<a href="?section={{.}}" class="{{if eq . $v.Section}}current{{end}}">{{.}}{{with $v.SectionWaiting .}} <span class="dim">({{.}})</span>{{else}} <span class="good">✓</span>{{end}}</a>{{end}}</nav>{{end}}
+</section>
+
+<form method="post" class="answers">
+{{with $v.Section}}<input type="hidden" name="section" value="{{.}}">{{end}}
+{{with $v.Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+{{range $v.Shown}}{{$q := .}}
+<div class="question{{if .Answer}} answered{{end}}" id="{{.ID}}">
+  <h3>{{.Text}}{{if .Required}} <span class="dim small">(needed)</span>{{end}}</h3>
+  {{with .Help}}<p class="dim small">{{.}}</p>{{end}}
+  {{with .On}}{{if .Scene}}<p class="small">About <a href="/b/{{$p.Book}}/scene/{{.Scene}}">{{.Scene}}</a>{{with .Run}} in <a href="/b/{{$p.Book}}/run/{{.}}/scene/{{$q.On.Scene}}">run {{.}}</a>{{end}}</p>{{else if .Page}}<p class="small">About {{.Page}}</p>{{else if .Run}}<p class="small">About <a href="/b/{{$p.Book}}/run/{{.Run}}">run {{.Run}}</a></p>{{end}}{{end}}
+  {{if .Used}}
+  <p class="answer-text">{{.Answer.Words}} <span class="dim small">— {{.Answer.By}}</span></p>
+  <p class="small"><span class="good">Used by {{.Used.By}}:</span> {{.Used.Said}}{{with .Used.Commit}} <code class="dim">{{short .}}</code>{{end}}</p>
+  <p class="small dim">To change this now, leave a note on what it became.</p>
+  {{else}}
+  <input type="hidden" name="q" value="{{.ID}}">
+  {{if .Options}}<div class="options">{{range .Options}}<label><input type="{{if eq $q.Kind "choice"}}radio{{else}}checkbox{{end}}" name="choice-{{$q.ID}}" value="{{.}}"{{if $q.Answer.Chose .}} checked{{end}}> {{.}}</label>{{end}}</div>{{end}}
+  <textarea name="text-{{.ID}}" rows="{{if eq .Kind "text"}}4{{else}}2{{end}}" placeholder="{{if eq .Kind "text"}}In your own words{{else}}Anything to add (optional){{end}}">{{with .Answer}}{{.Text}}{{end}}</textarea>
+  {{if not .Required}}<label class="small dim pass"><input type="checkbox" name="pass-{{.ID}}" value="1"{{with .Answer}}{{if .Passed}} checked{{end}}{{end}}> Pass: let the agents decide</label>{{end}}
+  {{with .Answer}}<p class="small dim">Answered by {{.By}}, {{clock (parseTime .At)}}.</p>{{end}}
+  {{end}}
+</div>
+{{end}}
+<div class="form-actions">
+  {{if $v.Next}}<button name="go" value="next">Save and go on to {{$v.Next}}</button> <button name="go" value="stay" class="secondary">Save</button>
+  {{else}}<button name="go" value="stay">Save answers</button>{{end}}
+  {{if not $p.Name}}<span class="small dim">Answers are saved as "pages"; give your name at the top to have them saved as yours.</span>{{end}}
+</div>
+</form>
+{{end}}

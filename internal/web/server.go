@@ -83,6 +83,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /b/{book}/live", s.live)
 	mux.HandleFunc("POST /b/{book}/run/{run}/stop", s.stop)
 	mux.HandleFunc("POST /b/{book}/notes", s.addNote)
+	mux.HandleFunc("GET /b/{book}/questions", s.questions)
+	mux.HandleFunc("GET /b/{book}/questions/{round}", s.round)
+	mux.HandleFunc("POST /b/{book}/questions/{round}", s.answer)
 	mux.HandleFunc("POST /name", s.setName)
 	return mux
 }
@@ -206,6 +209,18 @@ func (s *Server) book(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	waiting, err := svc.Rounds(book, service.RoundFilter{State: service.RoundWaiting})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for i := range waiting {
+		if waiting[i].Interview != "" {
+			data.Interview = &waiting[i]
+		} else {
+			data.Waiting = append(data.Waiting, waiting[i])
+		}
+	}
 	if pv, err := svc.Pipeline(r.Context(), book); err != nil {
 		data.PipelineError = err.Error()
 	} else {
@@ -291,6 +306,10 @@ type bookPage struct {
 	PipelineError string
 	Order         string // reading (default) or story
 	Notes         []service.Note
+	// Interview is the interview while it waits; Waiting are the other
+	// rounds with questions not yet answered.
+	Interview *service.Round
+	Waiting   []service.Round
 }
 
 type runPage struct {

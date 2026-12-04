@@ -6,7 +6,8 @@ before the first milestone: the typed form of `changes`, the split between
 story time (the timeline of events) and reading order (the outline), the
 split between the compiled packet and the continuity tail, the writer's
 output, invention triage, findings, and `run.yml`. `novelist lint`,
-`novelist new`, `state`, `compile`, `run`, `write`, `check`, `report` and `serve` are built.
+`novelist new`, `state`, `compile`, `run`, `write`, `check`, `report`, `notes`,
+`questions`, `stop` and `serve` are built.
 
 ## What it is
 
@@ -1023,6 +1024,7 @@ questions:
     help: It would give the rebuilding a quiet tension that is not a villain.
     kind: choice                     # text, choice, choices
     options: [Yes, No, You decide]
+    required: false                  # a required question cannot be passed
     on: {page: thornhaven}           # optional, as a note's on
     answer: {by: patch, at: 2026-12-04T11:02:00Z, choice: [Yes], text: "A Gerna man who was conscripted, not a volunteer."}
     used: {by: novel-builder.planner, at: 2026-12-04T11:40:00Z, said: "Added Kesk to the cast.", commit: 7c1d…}
@@ -1031,9 +1033,10 @@ questions:
 - **`kind`** is `text` (words), `choice` (one option) or `choices` (any
   number). A choice still takes words beside it. "You decide" is an answer,
   not a skip: it tells the agent the choice is theirs.
-- A person may **pass** on a question; it is then answered with nothing,
-  and the agent decides.
-- An answer can be changed until an agent marks it **used**, saying what
+- A person may **pass** on a question that is not `required`; it is then
+  answered with nothing, and the agent decides.
+- An answer can be changed, or taken back by emptying it, until an agent
+  marks it **used**, saying what
   came of it and, when canon changed, the commit (checked as a note's is).
   After that, a person leaves a note instead.
 - Code decides a round's state: **waiting** while any question has no
@@ -1049,15 +1052,19 @@ Agents ask and read with `novelist questions`:
 ```
 novelist questions BOOK [--waiting | --answered] [--round ROUND] [--format text|json]   list rounds and their questions
 novelist questions BOOK ask --file FILE                                     ask a round (YAML: title, why, questions)
-novelist questions BOOK ask --text TEXT [--on PAGE|SCENE] [--run RUN] [--choices A,B,…]   ask one question
+novelist questions BOOK ask --text TEXT [--help-text TEXT] [--choices A,B,… [--many]] [--on PAGE|SCENE] [--run RUN]   ask one question
 novelist questions BOOK wait ROUND [--timeout DURATION]                     block until a round is answered
 novelist questions BOOK use QUESTION --said TEXT [--commit REV]             say what came of an answer
 novelist questions BOOK interview                                           ask the interview's first round
 ```
 
 `wait` is for an agent that has nothing else to do until a person answers;
-it ends when the round is answered, or when the timeout passes, with an
-exit status that says which. The activity log records `asked`, `answered`
+it ends when the round is answered, or when the timeout passes, with exit
+status 4. A round file `ask --file` reads has `title`, `why` and
+`questions`, each with `text` and optionally `section`, `help`, `kind`,
+`options`, `required` and `on`; a field it does not know is refused. A
+question `--on` a page that is a scene is recorded as on the scene, so the
+scene's page can find it. The activity log records `asked`, `answered`
 and `answer-used`, and the book page says how many questions wait for an
 answer above everything else on it.
 
@@ -1066,10 +1073,13 @@ answer above everything else on it.
 A book can start with an interview, so a person who has only an idea can
 begin without writing a single canon page. `novelist new BOOK … --interview`
 (or `novelist questions BOOK interview` later) asks the first round from a
-fixed, versioned list in this repository, `interview/v1.yml`, the same for
-every book: code asks it, no model chooses it. The pages show the interview
-on the book page as a form a section at a time, saving each answer as it is
-given, so it can be left and resumed.
+fixed, versioned list in this repository, `prompts/interview/v1.yml`, the
+same for every book: code asks it, no model chooses it, and like a prompt a
+version is not edited once a book has been asked it. The book page leads
+with the interview while it waits; its page shows one section at a time,
+starting at the first with questions waiting, and saves the section's
+answers before going on, so it can be left and resumed. Only the first
+question is required.
 
 | Section | Asks |
 | --- | --- |
@@ -1283,7 +1293,7 @@ second, crew integration only once the method holds.
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
 | 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). It will be the builder story from Patch's earlier novel tool: its premise and style guide, outside this repository, answer the interview's first round (Patch, 2026-12-04). | Next. |
 | 6. Observable pipeline | The web pages turned from a control panel into a view of the work: the activity log written by every command, with `$NOVELIST_ACTOR`; canon commits in the feed with lint changes; the pipeline board with code-decided stages and out-of-date packets; scene history; notes for agents and `novelist notes`; stopping by file and `novelist stop`; live writing for runners that stream; plain-language pages and the story chart; the jobs removed. Built in that order, each part useful on its own. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
-| 7. Questions and the interview | Rounds of questions from agents to a person, answered on the pages; `novelist questions`; the fixed first-round interview in `interview/v1.yml`, asked by `novelist new --interview`; the book page leading with waiting questions. | Approval of this design. | Proposed, 2026-12-04. |
+| 7. Questions and the interview | Rounds of questions from agents to a person, answered on the pages; `novelist questions`; the fixed first-round interview in `prompts/interview/v1.yml`, asked by `novelist new --interview`; the book page leading with waiting questions. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
 
 Phase 6 needs nothing from phase 5 and can be built while the novella canon
 is drafted, which gives it real work to show.

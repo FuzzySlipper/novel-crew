@@ -38,6 +38,8 @@ type BookSummary struct {
 	Working   []activity.Op
 	Last      *activity.Entry
 	OpenNotes int
+	// Waiting counts questions waiting for a person's answer.
+	Waiting int
 }
 
 // Books lists the configured books with where each stands.
@@ -77,6 +79,11 @@ func (s *Service) Books(ctx context.Context) []BookSummary {
 		}
 		if notes, err := s.Notes(name, NoteFilter{Open: true}); err == nil {
 			sum.OpenNotes = len(notes)
+		}
+		if rounds, err := s.Rounds(name, RoundFilter{State: RoundWaiting}); err == nil {
+			for _, r := range rounds {
+				sum.Waiting += r.Waiting()
+			}
 		}
 		out = append(out, sum)
 	}
