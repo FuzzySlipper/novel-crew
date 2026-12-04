@@ -338,12 +338,11 @@ func (e env) newBook(ctx context.Context, args []string) int {
 	}
 	if *interview {
 		// The configuration now has the book in it.
-		cfg, _, err := e.loadConfig()
-		if err != nil {
-			fmt.Fprintln(e.stderr, "novelist:", err)
-			return exitRead
+		svc, code := e.service()
+		if svc == nil {
+			return code
 		}
-		r, err := service.New(cfg, e.deps).Interview(ctx, res.Book)
+		r, err := svc.Interview(ctx, res.Book)
 		if err != nil {
 			return e.fail(err)
 		}

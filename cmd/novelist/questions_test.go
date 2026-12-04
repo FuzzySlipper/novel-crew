@@ -13,13 +13,14 @@ import (
 func TestNewBookWithInterview(t *testing.T) {
 	hermeticGit(t)
 	h := newHarness(t)
+	h.vars = map[string]string{"NOVELIST_ACTOR": "novel-fresh.planner"}
 	root := t.TempDir()
 	code, out, errOut := h.run("new", "fresh", "--canon", filepath.Join(root, "canon"), "--store", filepath.Join(root, "store"), "--interview")
 	if code != exitOK || !strings.Contains(out, "asked   the interview, round r1: novelist questions fresh wait r1") {
 		t.Fatalf("code %d\n%s%s", code, out, errOut)
 	}
 	code, out, _ = h.run("questions", "fresh", "--waiting")
-	if code != exitOK || !strings.Contains(out, "r1  waiting  Getting started") || !strings.Contains(out, "r1-1  What is the story?") || !strings.Contains(out, "  The idea\n") {
+	if code != exitOK || !strings.Contains(out, "r1  waiting  Getting started, asked by novel-fresh.planner") || !strings.Contains(out, "r1-1  What is the story?") || !strings.Contains(out, "  The idea\n") {
 		t.Errorf("questions: code %d\n%s", code, out)
 	}
 	if code, _, errOut := h.run("questions", "fresh", "interview"); code != exitUsage || !strings.Contains(errOut, "already interviewed") {
