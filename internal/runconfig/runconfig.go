@@ -139,18 +139,3 @@ func (c Config) Marshal() []byte {
 	_ = enc.Close()
 	return buf.Bytes()
 }
-
-// CheckersYAML renders only the checker roles, as novelist check --roles
-// takes them.
-func (c Config) CheckersYAML() []byte {
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(struct {
-		Checkers map[string]Role `yaml:"checkers"`
-	}{c.Roles.Checkers}); err != nil {
-		panic(err)
-	}
-	_ = enc.Close()
-	return buf.Bytes()
-}

@@ -21,36 +21,31 @@ for (const select of document.querySelectorAll(".verdict-select")) {
   showVerdictFields(select);
   select.addEventListener("change", () => showVerdictFields(select));
 }
+for (const back of document.querySelectorAll("input[data-back]")) {
+  back.value = location.pathname + location.search;
+}
 
-// A running job's page follows its log until the job ends.
-const log = document.getElementById("job-log");
-if (log && log.dataset.state === "running") {
-  const id = log.dataset.job, book = log.dataset.book;
-  const timer = setInterval(async () => {
-    const res = await fetch("/jobs/" + id + "/status");
+// A live page listens for the book's changes and redraws its live parts
+// (elements with data-live-part and an id) from a fresh copy of itself. A
+// part someone is typing in is left alone.
+const liveURL = document.body.dataset.live;
+if (liveURL && window.EventSource) {
+  let pending = null;
+  const redraw = async () => {
+    pending = null;
+    const res = await fetch(location.href, { headers: { "X-Novelist-Live": "1" } });
     if (!res.ok) return;
-    const job = await res.json();
-    log.replaceChildren(...job.lines.map((l) => {
-      const li = document.createElement("li");
-      const t = document.createElement("span");
-      t.className = "dim";
-      t.textContent = new Date(l.time).toTimeString().slice(0, 8) + " ";
-      li.append(t, l.text);
-      return li;
-    }));
-    log.scrollTop = log.scrollHeight;
-    const runs = document.getElementById("job-runs");
-    if (job.runs.length) {
-      runs.replaceChildren(...job.runs.flatMap((r) => {
-        const a = document.createElement("a");
-        a.href = "/b/" + book + "/run/" + r;
-        a.textContent = r;
-        return [a, " "];
-      }));
+    const fresh = new DOMParser().parseFromString(await res.text(), "text/html");
+    for (const part of document.querySelectorAll("[data-live-part][id]")) {
+      if (part.contains(document.activeElement) && document.activeElement !== document.body) continue;
+      const next = fresh.getElementById(part.id);
+      if (!next || next.innerHTML === part.innerHTML) continue;
+      part.replaceWith(next);
+      next.classList.add("updated");
     }
-    if (job.state !== "running") {
-      clearInterval(timer);
-      location.reload();
-    }
-  }, 1500);
+  };
+  const source = new EventSource(liveURL);
+  source.addEventListener("change", () => {
+    if (!pending) pending = setTimeout(redraw, 400);
+  });
 }

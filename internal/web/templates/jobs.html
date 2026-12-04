@@ -1,8 +1,0 @@
-{{define "content"}}
-<h1>Jobs</h1>
-<p class="dim">Jobs started from these pages since the server started. Their runs are in each book's store.</p>
-<table>
-<thead><tr><th>Job</th><th>Book</th><th>What</th><th>State</th><th>Started</th></tr></thead>
-<tbody>{{range .Data}}<tr><td><a href="/jobs/{{.ID}}">{{.ID}}</a></td><td><a href="/b/{{.Book}}">{{.Book}}</a></td><td>{{.Title}}</td><td><span class="badge state-{{.State}}">{{.State}}</span></td><td class="dim">{{.Started.Format "2006-01-02 15:04:05"}}</td></tr>{{else}}<tr><td colspan="5" class="dim">No jobs yet.</td></tr>{{end}}</tbody>
-</table>
-{{end}}

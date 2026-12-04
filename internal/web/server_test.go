@@ -51,7 +51,7 @@ func setup(t *testing.T) (*httptest.Server, string) {
 	return ts, store
 }
 
-func setupWith(t *testing.T, runner func() model.Runner) (*httptest.Server, string, *Jobs) {
+func setupWith(t *testing.T, runner func() model.Runner) (*httptest.Server, string, *service.Service) {
 	t.Helper()
 	repo, store := canontest.GitRepo(t), t.TempDir()
 	cfg := config.Config{Books: map[string]config.Book{"salt": {Name: "salt", Canon: repo, Store: store}}}
@@ -67,14 +67,14 @@ func setupWith(t *testing.T, runner func() model.Runner) (*httptest.Server, stri
 			t.Fatalf("run: %v %+v", err, r)
 		}
 	}
-	jobs := NewJobs(context.Background(), time.Now)
-	srv, err := New(func() (*service.Service, error) { return svc, nil }, log.New(io.Discard, "", 0), jobs)
+	srv, err := New(func() (*service.Service, error) { return svc, nil }, log.New(io.Discard, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}
+	srv.poll = 20 * time.Millisecond
 	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() { jobs.Wait(); ts.Close() })
-	return ts, store, jobs
+	t.Cleanup(ts.Close)
+	return ts, store, svc
 }
 
 func get(t *testing.T, ts *httptest.Server, path string, status int, wants ...string) string {

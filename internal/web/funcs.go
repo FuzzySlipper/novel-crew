@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+	"time"
 
 	"novel-crew/internal/canon"
 	"novel-crew/internal/report"
@@ -21,6 +22,16 @@ var funcs = template.FuncMap{
 		return rev
 	},
 	"join":  strings.Join,
+	"dict": func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[fmt.Sprint(kv[i])] = kv[i+1]
+		}
+		return m
+	},
+	"clock":   clock,
+	"ago":     func(t time.Time) string { return ago(time.Since(t)) },
+	"dollars": func(c float64) string { return fmt.Sprintf("$%.2f", c) },
 	"lower": strings.ToLower,
 	"money": func(c *float64) string {
 		if c == nil {
@@ -89,4 +100,39 @@ var funcs = template.FuncMap{
 		}
 		return c
 	},
+}
+
+// clock shows a time as people read it: the time alone today, else with
+// the date.
+func clock(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	t = t.Local()
+	if y, m, d := time.Now().Date(); t.Year() == y && t.Month() == m && t.Day() == d {
+		return t.Format("15:04")
+	}
+	if t.Year() == time.Now().Year() {
+		return t.Format("Jan 2, 15:04")
+	}
+	return t.Format("Jan 2 2006, 15:04")
+}
+
+// ago says how long ago something was, roughly.
+func ago(d time.Duration) string {
+	switch {
+	case d < 10*time.Second:
+		return "just now"
+	case d < time.Minute:
+		return fmt.Sprintf("%d seconds ago", int(d.Seconds()))
+	case d < 2*time.Minute:
+		return "a minute ago"
+	case d < time.Hour:
+		return fmt.Sprintf("%d minutes ago", int(d.Minutes()))
+	case d < 2*time.Hour:
+		return "an hour ago"
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d hours ago", int(d.Hours()))
+	}
+	return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 }

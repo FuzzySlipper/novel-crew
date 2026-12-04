@@ -6,11 +6,20 @@
 <title>{{.Title}} · novelist</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body{{if and .Live .Book}} data-live="/b/{{.Book}}/live"{{end}}>
 <header class="top">
   <a href="/" class="brand">novelist</a>
   <nav class="crumbs">{{range .Crumbs}}<span class="sep">/</span>{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}{{end}}</nav>
-  <a href="/jobs" class="jobs-link">jobs</a>
+  <span class="spacer"></span>
+  {{if and .Live .Book}}<span class="live-dot" title="This page updates itself as work happens">live</span>{{end}}
+  <details class="who">
+    <summary>{{if .Name}}{{.Name}}{{else}}Who are you?{{end}}</summary>
+    <form method="post" action="/name" class="inline">
+      <input type="hidden" name="back" value="" data-back>
+      <label>Your name, for what you save here <input name="name" value="{{.Name}}" placeholder="e.g. patch" size="14"></label>
+      <button>Save</button>
+    </form>
+  </details>
 </header>
 <main>
 {{template "content" .}}
@@ -24,4 +33,36 @@
   <a href="?rev=HEAD"{{if eq .Rev "HEAD"}} class="on"{{end}}>HEAD</a>
   {{if and (ne .Rev "worktree") (ne .Rev "HEAD")}}<span class="on">{{short .Rev}}</span>{{end}}
 </div>
+{{end}}
+{{define "now"}}{{$book := .B}}
+{{range .A.Now}}
+<div class="op op-{{.State}}">
+  <span class="pulse"></span>
+  <strong>{{.Actor}}</strong> is running <code>{{.Command}}</code>{{range .Runs}} on <a href="/b/{{$book}}/run/{{.}}">run {{.}}</a>{{end}}
+  <span class="dim">since {{clock .Started}}{{if .Cost}} · {{dollars .Cost}} so far{{end}}</span>
+  <div class="small">{{.Last.Text}} <span class="dim">{{ago .Last.Time}}</span></div>
+</div>
+{{else}}<p class="dim">Nothing is running.</p>{{end}}
+{{end}}
+{{define "feed"}}{{$book := .B}}
+<ol class="feed">
+{{range .A.Feed}}
+{{with .Entry}}<li class="ev ev-{{.Event}}">
+  <time title="{{.Time}}">{{clock .Time}}</time>
+  <span class="who">{{.Actor}}</span>
+  <span class="what">{{.Text}}</span>
+  {{if .Run}}<a class="tag" href="/b/{{$book}}/run/{{.Run}}">run {{.Run}}</a>{{end}}
+  {{if and .Run .Scene}}<a class="tag" href="/b/{{$book}}/run/{{.Run}}/scene/{{.Scene}}">{{.Scene}}</a>{{end}}
+</li>{{end}}
+{{with .Commit}}<li class="ev ev-commit">
+  <time title="{{.Time}}">{{clock .Time}}</time>
+  <span class="who">{{.Author}}</span>
+  <span class="what">changed the plan: {{.Subject}}
+    <span class="small">{{range $i, $p := .Pages}}{{if $i}}, {{end}}{{if $p.Title}}{{$p.Title}}{{else}}<span class="dim">{{$p.Path}}</span>{{end}}{{end}}</span>
+  </span>
+  {{with .Delta}}<span class="tag lint">{{.}}</span>{{end}}
+  <details class="inline-details"><summary class="dim small">details</summary><code>{{.Hash}}</code>{{if .Trail}} · trail <code>{{.Trail}}</code>{{end}}</details>
+</li>{{end}}
+{{else}}<li class="dim">Nothing has happened yet.</li>{{end}}
+</ol>
 {{end}}

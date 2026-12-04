@@ -1,6 +1,8 @@
-// Package web is novelist serve: pages over the same service the command
-// uses, for looking at canon and runs from any machine on the network, and
-// for triaging inventions. It has no state of its own.
+// Package web is novelist serve: pages that show a book's pipeline at work,
+// over the same service the command uses, from any machine on the network.
+// Agents do the work through the command; the pages show it as it happens
+// and take only what a person decides: triage, notes, and stopping a run.
+// The server has no state of its own.
 package web
 
 import (
@@ -12,9 +14,12 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/check"
 	"novel-crew/internal/service"
@@ -34,12 +39,13 @@ type Server struct {
 	load  Loader
 	pages map[string]*template.Template
 	log   *log.Logger
-	jobs  *Jobs
+	// poll is how often a live page's stream looks for new work.
+	poll time.Duration
 }
 
-// New parses the templates. Jobs started from the pages run on jobs.
-func New(load Loader, logger *log.Logger, jobs *Jobs) (*Server, error) {
-	s := &Server{load: load, pages: map[string]*template.Template{}, log: logger, jobs: jobs}
+// New parses the templates.
+func New(load Loader, logger *log.Logger) (*Server, error) {
+	s := &Server{load: load, pages: map[string]*template.Template{}, log: logger, poll: time.Second}
 	names, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -71,14 +77,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /b/{book}/run/{run}/scene/{scene}", s.runScene)
 	mux.HandleFunc("POST /b/{book}/run/{run}/scene/{scene}/triage", s.saveTriage)
 	mux.HandleFunc("GET /b/{book}/compare/{scene}", s.compare)
-	mux.HandleFunc("GET /b/{book}/new-runs", s.newRun)
-	mux.HandleFunc("POST /b/{book}/runs", s.startRuns)
-	mux.HandleFunc("POST /b/{book}/run/{run}/write", s.writeRun)
-	mux.HandleFunc("POST /b/{book}/run/{run}/check", s.checkRun)
-	mux.HandleFunc("GET /jobs", s.jobList)
-	mux.HandleFunc("GET /jobs/{id}", s.job)
-	mux.HandleFunc("GET /jobs/{id}/status", s.jobStatus)
-	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
+	mux.HandleFunc("GET /b/{book}/activity", s.activity)
+	mux.HandleFunc("GET /b/{book}/live", s.live)
+	mux.HandleFunc("POST /b/{book}/run/{run}/stop", s.stop)
+	mux.HandleFunc("POST /name", s.setName)
 	return mux
 }
 
@@ -94,10 +96,15 @@ type page struct {
 	Crumbs []Crumb
 	Book   string
 	Rev    string // the canon revision asked for: "worktree", "HEAD" or a commit
-	Data   any
+	// Live is set on pages that update themselves as work happens.
+	Live bool
+	// Name is the name the person gave the pages, if any.
+	Name string
+	Data any
 }
 
-func (s *Server) render(w http.ResponseWriter, name string, p page) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	p.Name = personName(r)
 	t, ok := s.pages[name]
 	if !ok {
 		http.Error(w, "no page "+name, http.StatusInternalServerError)
@@ -113,7 +120,7 @@ func (s *Server) render(w http.ResponseWriter, name string, p page) {
 	fmt.Fprint(w, buf.String())
 }
 
-func (s *Server) fail(w http.ResponseWriter, err error) {
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusInternalServerError
 	var usage *service.UsageError
 	switch {
@@ -123,16 +130,33 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		status = http.StatusBadGateway
 	}
 	w.WriteHeader(status)
-	s.render(w, "error", page{Title: "Something went wrong", Data: err.Error()})
+	s.render(w, r, "error", page{Title: "Something went wrong", Data: err.Error()})
 }
 
-func (s *Server) svc(w http.ResponseWriter) *service.Service {
+// svc builds the service for a request, recording what it does as done by
+// the name the person gave the pages, else by "pages".
+func (s *Server) svc(w http.ResponseWriter, r *http.Request) *service.Service {
 	svc, err := s.load()
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return nil
 	}
+	if name := personName(r); name != "" {
+		return svc.WithActor(name)
+	}
 	return svc
+}
+
+func (s *Server) posted(w http.ResponseWriter, r *http.Request) bool {
+	if !sameOrigin(r) {
+		http.Error(w, "this can only be done from novelist's own pages", http.StatusForbidden)
+		return false
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return false
+	}
+	return true
 }
 
 // rev reads the canon revision a page asks for. Canon pages default to the
@@ -151,58 +175,63 @@ func bookCrumbs(book string, more ...Crumb) []Crumb {
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
-	s.render(w, "index", page{Title: "Books", Data: svc.Books()})
+	s.render(w, r, "index", page{Title: "Books", Data: svc.Books()})
 }
 
 func (s *Server) book(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
 	book := r.PathValue("book")
 	v, err := svc.CanonView(r.Context(), book, rev(r))
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.render(w, "book", page{Title: book, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book), Data: bookPage{CanonView: v, Jobs: s.jobs.List(book)}})
+	act, err := svc.Activity(r.Context(), book, service.ActivityFilter{}, 15)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, "book", page{Title: book, Book: book, Rev: rev(r), Live: true, Crumbs: bookCrumbs(book), Data: bookPage{CanonView: v, Activity: act}})
 }
 
 func (s *Server) character(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
 	book, id := r.PathValue("book"), r.PathValue("id")
 	v, err := svc.CharacterView(r.Context(), book, rev(r), id, r.URL.Query().Get("at"))
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.render(w, "character", page{Title: v.Character.Title, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: v.Character.Title}), Data: v})
+	s.render(w, r, "character", page{Title: v.Character.Title, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: v.Character.Title}), Data: v})
 }
 
 func (s *Server) packet(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
 	book, scene := r.PathValue("book"), r.PathValue("scene")
 	v, err := svc.PacketView(r.Context(), book, rev(r), scene)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.render(w, "packet", page{Title: "Packet for " + scene, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: "packet " + scene}), Data: v})
+	s.render(w, r, "packet", page{Title: "Packet for " + scene, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: "packet " + scene}), Data: v})
 }
 
 type bookPage struct {
 	service.CanonView
-	Jobs []Job
+	Activity service.ActivityView
 }
 
 type runPage struct {
@@ -211,40 +240,42 @@ type runPage struct {
 	Runs    []service.RunSummary
 	Run     string
 	Other   string
-	// This is the run's own summary, for the write and check buttons.
-	This service.RunSummary
-	Jobs []Job
+	// Activity is the run's own activity; Working the operations still
+	// working on it; Stop the request to stop it, if one is waiting.
+	Activity service.ActivityView
+	Working  []activity.Op
+	Stop     *service.StopRequest
 }
 
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
 	book, run, against := r.PathValue("book"), r.PathValue("run"), r.URL.Query().Get("against")
 	rep, other, err := svc.ReportView(r.Context(), book, run, against)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	runs, _ := svc.Runs(book)
 	data := runPage{Report: rep, Runs: runs, Run: run, Other: against}
-	for _, rs := range runs {
-		if rs.ID == run {
-			data.This = rs
+	if data.Activity, err = svc.Activity(r.Context(), book, service.ActivityFilter{Run: run}, 30); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for _, op := range data.Activity.Now {
+		if slices.Contains(op.Runs, run) {
+			data.Working = append(data.Working, op)
 		}
 	}
-	for _, j := range s.jobs.List(book) {
-		for _, jr := range j.Runs {
-			if jr == run {
-				data.Jobs = append(data.Jobs, j)
-			}
-		}
+	if req, ok := svc.StopAsked(book, run); ok {
+		data.Stop = &req
 	}
 	if other != nil {
 		data.Against = *other
 	}
-	s.render(w, "run", page{Title: "Run " + run, Book: book, Crumbs: bookCrumbs(book, Crumb{Text: "run " + run}), Data: data})
+	s.render(w, r, "run", page{Title: "Run " + run, Book: book, Live: true, Crumbs: bookCrumbs(book, Crumb{Text: "run " + run}), Data: data})
 }
 
 // Item is one finding, invention or mark, with whether its passage was found
@@ -313,20 +344,20 @@ func annotate(v service.RunSceneView) runScenePage {
 }
 
 func (s *Server) runScene(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
 	book, run, scene := r.PathValue("book"), r.PathValue("run"), r.PathValue("scene")
 	v, err := svc.RunScene(r.Context(), book, run, scene)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	data := annotate(v)
 	data.Saved = r.URL.Query().Get("saved") == "1"
 	data.Problems = v.TriageProblems
-	s.render(w, "runscene", page{Title: scene + " in run " + run, Book: book,
+	s.render(w, r, "runscene", page{Title: scene + " in run " + run, Book: book,
 		Crumbs: bookCrumbs(book, Crumb{Text: "run " + run, URL: "/b/" + book + "/run/" + run}, Crumb{Text: scene}), Data: data})
 }
 
@@ -345,7 +376,7 @@ func (s *Server) saveTriage(w http.ResponseWriter, r *http.Request) {
 	if !s.posted(w, r) {
 		return
 	}
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
@@ -370,7 +401,7 @@ func (s *Server) saveTriage(w http.ResponseWriter, r *http.Request) {
 		f[id] = v
 	}
 	if _, err := svc.SaveTriage(r.Context(), book, run, scene, f); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/b/%s/run/%s/scene/%s?saved=1#inventions", book, run, scene), http.StatusSeeOther)
@@ -385,14 +416,14 @@ type comparePage struct {
 }
 
 func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
-	svc := s.svc(w)
+	svc := s.svc(w, r)
 	if svc == nil {
 		return
 	}
 	book, scene := r.PathValue("book"), r.PathValue("scene")
 	runs, err := svc.Runs(book)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	data := comparePage{Scene: scene, Runs: runs, AID: r.URL.Query().Get("a"), BID: r.URL.Query().Get("b")}
@@ -405,11 +436,11 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
 		}
 		v, err := svc.RunScene(r.Context(), book, side.id, scene)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		a := annotate(v)
 		*side.into = &a
 	}
-	s.render(w, "compare", page{Title: "Compare " + scene, Book: book, Crumbs: bookCrumbs(book, Crumb{Text: "compare " + scene}), Data: data})
+	s.render(w, r, "compare", page{Title: "Compare " + scene, Book: book, Crumbs: bookCrumbs(book, Crumb{Text: "compare " + scene}), Data: data})
 }

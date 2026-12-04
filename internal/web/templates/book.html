@@ -3,6 +3,17 @@
 <div class="head"><h1>{{.Book}}</h1>{{template "revswitch" .}}</div>
 <p class="dim">Canon at {{short $v.Rev}}.</p>
 
+<div class="columns wide-left">
+<section id="now" data-live-part>
+<h2>Working now</h2>
+{{template "now" (dict "A" $v.Activity "B" $p.Book)}}
+</section>
+<section id="feed" data-live-part>
+<h2>What happened <a class="small" href="/b/{{$p.Book}}/activity">everything</a></h2>
+{{template "feed" (dict "A" $v.Activity "B" $p.Book)}}
+</section>
+</div>
+
 <section>
 <h2>Lint
   <span class="badge sev-error">{{index $v.Lint.Counts "error"}} errors</span>
@@ -49,9 +60,8 @@
 <h2>Places</h2>
 <ul class="plain">{{range $v.Places}}<li>{{.Title}} <code class="dim">{{.ID}}</code></li>{{else}}<li class="dim">none yet</li>{{end}}</ul>
 </section>
-<section>
-<h2>Runs <a class="button" href="/b/{{$p.Book}}/new-runs">Start runs</a></h2>
-{{range $v.Jobs}}{{if eq .State "running"}}<p class="running">Running: <a href="/jobs/{{.ID}}">{{.Title}}</a></p>{{end}}{{end}}
+<section id="runs" data-live-part>
+<h2>Runs</h2>
 {{if $v.Runs}}
 <table>
 <thead><tr><th>Run</th><th>Writer</th><th class="num">Written</th><th>Canon</th><th>Made</th></tr></thead>

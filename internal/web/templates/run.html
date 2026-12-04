@@ -3,20 +3,17 @@
 <h1>Run {{$r.Run}}</h1>
 <p class="dim">Writer {{$r.Writer}} · canon <code>{{short $r.Canon}}</code> · packet format {{$r.Format}} · made {{$r.Created}}</p>
 {{if $r.Checkers}}<p class="dim">Checkers: {{join $r.Checkers "; "}}</p>{{end}}
-<div class="actions">
-  {{if lt $d.This.Written $d.This.Scenes}}
-  <form method="post" action="/b/{{$p.Book}}/run/{{$r.Run}}/write"><button>Write the {{minus $d.This.Scenes $d.This.Written}} unwritten scene(s)</button></form>
-  {{end}}
-  {{if $d.This.Written}}
-  <form method="post" action="/b/{{$p.Book}}/run/{{$r.Run}}/check">
-    {{if not $d.This.Checkers}}<label><input type="checkbox" name="add_checkers" value="1" checked> add spec, continuity and polish checkers (claude · haiku)</label>{{end}}
-    <button>Run checkers</button>
-  </form>
-  {{end}}
-  {{range $d.Jobs}}<span class="dim small">job <a href="/jobs/{{.ID}}">{{.ID}}</a>: {{.State}}</span>{{end}}
-</div>
+<section id="working" data-live-part>
+{{if $d.Working}}
+  {{range $d.Working}}<div class="op op-running"><span class="pulse"></span><strong>{{.Actor}}</strong> is running <code>{{.Command}}</code> on this run <span class="dim">since {{clock .Started}}</span>
+    <div class="small">{{.Last.Text}} <span class="dim">{{ago .Last.Time}}</span></div></div>{{end}}
+  {{if $d.Stop}}<p class="stopping">{{$d.Stop.By}} asked this run to stop; it stops before its next model call.</p>
+  {{else}}<form method="post" action="/b/{{$p.Book}}/run/{{$r.Run}}/stop" class="inline"><button class="stop">Stop this run</button>
+    <span class="dim small">The scene being written now is finished and kept; nothing more is sent to a model until someone resumes the run.</span></form>{{end}}
+{{else if $d.Stop}}<p class="stopping">Stopped by {{$d.Stop.By}}. The next write or check resumes it.</p>{{end}}
+</section>
 
-<section>
+<section id="scenes" data-live-part>
 <h2>Scenes</h2>
 <table>
 <thead><tr><th>Scene</th><th class="num">Words</th><th>Target</th><th class="num">Inventions</th><th class="num">Unanchored</th><th class="num">Untriaged</th><th class="num">Outside latitude</th>{{range checkers $r}}<th>{{.}}</th>{{end}}</tr></thead>
@@ -50,6 +47,11 @@
 <h2>Cost by role</h2>
 <table><thead><tr><th>Role</th><th class="num">Calls</th><th class="num">Input tokens</th><th class="num">Output tokens</th><th class="num">Cost</th></tr></thead>
 <tbody>{{range $r.Cost}}<tr><td>{{.Role}}</td><td class="num">{{.Calls}}</td><td class="num">{{.Input}}</td><td class="num">{{.Output}}</td><td class="num">{{money .CostUSD}}</td></tr>{{else}}<tr><td colspan="5" class="dim">no calls recorded</td></tr>{{end}}</tbody></table>
+</section>
+
+<section id="run-activity" data-live-part>
+<h2>What happened in this run</h2>
+{{template "feed" (dict "A" $d.Activity "B" $p.Book)}}
 </section>
 
 <section>

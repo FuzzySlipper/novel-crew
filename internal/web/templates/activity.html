@@ -1,0 +1,21 @@
+{{define "content"}}
+{{$p := .}}{{$v := .Data}}
+<h1>Activity</h1>
+<p class="dim">Everything done to {{$p.Book}}, by agents and people, newest first: the work recorded by novelist and the commits to its canon.</p>
+<form method="get" class="filters inline">
+  <label>Who <select name="actor"><option value="">anyone</option>{{range $v.Actors}}<option{{if eq . $v.Filter.Actor}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Run <select name="run"><option value="">any</option>{{range $v.Runs}}<option{{if eq . $v.Filter.Run}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Scene <input name="scene" value="{{$v.Filter.Scene}}" size="6"></label>
+  <label>What <select name="event"><option value="">anything</option>{{range $v.Events}}<option{{if eq . $v.Filter.Event}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button>Show</button>{{if not $v.Filter.Empty}} <a href="?">clear</a>{{end}}
+</form>
+<section id="now" data-live-part>
+<h2>Working now</h2>
+{{template "now" (dict "A" $v "B" $p.Book)}}
+</section>
+<section id="feed" data-live-part>
+<h2>What happened</h2>
+{{if $v.Bad}}<p class="problem">{{$v.Bad}} lines of the activity log could not be read.</p>{{end}}
+{{template "feed" (dict "A" $v "B" $p.Book)}}
+</section>
+{{end}}

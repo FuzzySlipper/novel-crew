@@ -64,7 +64,7 @@ func (s *Service) begin(ctx context.Context, book config.Book, command, run, tex
 	return context.WithValue(ctx, opKey{}, o), o, true
 }
 
-// say records an event and tells whoever watches the service's progress.
+// say records an event in the book's activity log.
 func (o *operation) say(e activity.Entry) {
 	e.Time = o.s.deps.Clock().UTC()
 	e.Actor = o.s.actor()
@@ -78,9 +78,6 @@ func (o *operation) say(e activity.Entry) {
 			}
 			o.mu.Unlock()
 		}
-	}
-	if e.Event != activity.Started && !activity.Ends[e.Event] {
-		o.s.note(Event{Run: e.Run, Scene: e.Scene, Text: e.Text})
 	}
 }
 

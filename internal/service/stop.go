@@ -97,3 +97,12 @@ func (op *operation) shouldStop(ctx context.Context, store bookstore.Runs, runID
 	}
 	return "", false
 }
+
+// StopAsked says whether a run has been asked to stop and not resumed.
+func (s *Service) StopAsked(bookName, runID string) (StopRequest, bool) {
+	book, err := s.storeOf(bookName)
+	if err != nil {
+		return StopRequest{}, false
+	}
+	return stopAsked(s.deps.Books(book), runID)
+}

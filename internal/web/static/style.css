@@ -111,3 +111,30 @@ ol.log li { padding: 0.1rem 0; }
 .badge.state-running { color: var(--warning); border-color: var(--warning); }
 .badge.state-done { color: var(--good); border-color: var(--good); }
 .badge.state-failed, .badge.state-cancelled { color: var(--error); border-color: var(--error); }
+.spacer { flex: 1; }
+.live-dot { font-size: 0.75em; color: var(--good); }
+.live-dot::before { content: "●"; margin-right: 0.25rem; animation: blink 2s infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+details.who { font-size: 0.85em; position: relative; }
+details.who summary { cursor: pointer; color: var(--accent); }
+details.who form { position: absolute; right: 0; top: 1.6rem; background: var(--panel); border: 1px solid var(--line); padding: 0.6rem; border-radius: 6px; white-space: nowrap; z-index: 5; }
+.op { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--good); padding: 0.45rem 0.7rem; margin: 0.3rem 0; border-radius: 4px; }
+.op .pulse { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--good); margin-right: 0.35rem; animation: blink 1.2s infinite; }
+.op-interrupted { border-left-color: var(--warning); }
+.op-interrupted .pulse { background: var(--warning); animation: none; }
+ol.feed { list-style: none; padding: 0; margin: 0; }
+ol.feed li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; align-items: baseline; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+ol.feed time { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 6.5rem; font-size: 0.88em; }
+ol.feed .who { font-weight: 600; font-size: 0.9em; }
+ol.feed .what { flex: 1; min-width: 12rem; }
+ol.feed .ev-failed .what, ol.feed .ev-stopped .what { color: var(--error); }
+ol.feed .ev-finished .what { color: var(--good); }
+ol.feed .ev-commit { border-left: 3px solid var(--accent); padding-left: 0.4rem; }
+.tag.lint { border-style: solid; }
+.inline-details { display: inline; }
+.inline-details[open] { display: block; width: 100%; font-size: 0.85em; }
+.stopping { color: var(--warning); font-weight: 600; }
+button.stop { border-color: var(--error); color: var(--error); }
+.filters label { margin-right: 0.6rem; }
+.updated { animation: flashbg 1.5s; }
+@keyframes flashbg { from { background: var(--mark); } }

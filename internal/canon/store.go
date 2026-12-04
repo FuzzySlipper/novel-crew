@@ -14,9 +14,11 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Worktree is the revision name for a canon read from the working tree rather
@@ -279,4 +281,71 @@ func InitRepo(ctx context.Context, dir, message string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// Commit is one commit of the canon repository.
+type Commit struct {
+	Hash    string    `json:"hash"`
+	Parent  string    `json:"parent,omitempty"` // the first parent; none for the first commit
+	Author  string    `json:"author"`
+	Time    time.Time `json:"time"`
+	Subject string    `json:"subject"`
+	// Trail is the den-wiki trail the subject names, as (trail:NAME).
+	Trail string   `json:"trail,omitempty"`
+	Files []string `json:"files"`
+}
+
+// Log reads the canon's history, for showing who changed what. Stores that
+// keep no history do not implement it.
+type Log interface {
+	// Log returns up to n commits reachable from HEAD, newest first.
+	Log(ctx context.Context, n int) ([]Commit, error)
+	// Head returns the commit HEAD points at.
+	Head(ctx context.Context) (string, error)
+}
+
+var trailRef = regexp.MustCompile(`\(trail:([^)\s]+)\)`)
+
+// Head returns HEAD's commit.
+func (g GitStore) Head(ctx context.Context) (string, error) {
+	out, err := g.git(ctx, nil, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return "", &ReadError{fmt.Errorf("canon HEAD in %s: %w", g.Dir, err)}
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// Log returns the newest n commits with the files each changed.
+func (g GitStore) Log(ctx context.Context, n int) ([]Commit, error) {
+	out, err := g.git(ctx, nil, "log", "-n", strconv.Itoa(n), "--no-renames", "--name-only",
+		"--format=%x1e%H%x1f%P%x1f%an%x1f%aI%x1f%s", "HEAD")
+	if err != nil {
+		return nil, &ReadError{fmt.Errorf("canon history in %s: %w", g.Dir, err)}
+	}
+	var commits []Commit
+	for _, rec := range strings.Split(string(out), "\x1e") {
+		if strings.TrimSpace(rec) == "" {
+			continue
+		}
+		header, files, _ := strings.Cut(rec, "\n")
+		f := strings.Split(header, "\x1f")
+		if len(f) != 5 {
+			return nil, fmt.Errorf("unexpected git log record %q", header)
+		}
+		t, _ := time.Parse(time.RFC3339, f[3])
+		c := Commit{Hash: f[0], Author: f[2], Time: t, Subject: f[4], Files: []string{}}
+		if parents := strings.Fields(f[1]); len(parents) > 0 {
+			c.Parent = parents[0]
+		}
+		if m := trailRef.FindStringSubmatch(c.Subject); m != nil {
+			c.Trail = m[1]
+		}
+		for _, line := range strings.Split(files, "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				c.Files = append(c.Files, line)
+			}
+		}
+		commits = append(commits, c)
+	}
+	return commits, nil
 }
