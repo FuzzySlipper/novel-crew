@@ -19,7 +19,7 @@ func TestInterviewOnThePages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.ID != "r1" || r.Interview != "interview/v1" || len(r.Sections()) != 7 || r.Sections()[0] != "The idea" || !r.Questions[0].Required {
+	if r.ID != "r1" || r.Interview != "interview/v2" || len(r.Sections()) != 7 || r.Sections()[0] != "The idea" || !r.Questions[0].Required {
 		t.Fatalf("interview = %+v", r)
 	}
 	get(t, f.ts, "/b/salt", 200, "Start with the interview", "/b/salt/questions/r1", "Started the interview")
@@ -165,6 +165,54 @@ func TestInterviewOptions(t *testing.T) {
 			if o[0] >= 'a' && o[0] <= 'z' {
 				t.Errorf("%s has option %q", q.ID, o)
 			}
+		}
+	}
+}
+
+func TestInvolvement(t *testing.T) {
+	f := setupWith(t, fake)
+	ctx := context.Background()
+	inv, err := f.svc.Involvement("salt")
+	if err != nil || inv.Set || inv.Name != service.Milestones {
+		t.Fatalf("default involvement = %+v, %v", inv, err)
+	}
+	get(t, f.ts, "/b/salt", 200, "How involved you want to be: <strong>Check in at milestones</strong>", "the default until someone chooses", `value="together"`)
+
+	// The pages set it, and the feed says so.
+	resp := post(t, f.ts.URL, "/b/salt/involvement", "Patch", url.Values{"level": {"together"}, "back": {"/b/salt/questions"}})
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/b/salt/questions" {
+		t.Fatalf("set: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	get(t, f.ts, "/b/salt/questions", 200, "<strong>Write it together</strong>", "Set by Patch")
+	get(t, f.ts, "/b/salt/activity", 200, "Set how involved to be: Write it together")
+	if resp := post(t, f.ts.URL, "/b/salt/involvement", "Patch", url.Values{"level": {"sometimes"}}); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("an unknown level: %d", resp.StatusCode)
+	}
+
+	// The interview's answer sets it too.
+	r, err := f.svc.Interview(ctx, "salt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := r.Questions[len(r.Questions)-1]
+	if last.Sets != "involvement" {
+		t.Fatalf("the interview's last question = %+v", last)
+	}
+	if _, err := f.svc.WithActor("Patch").Answer(ctx, "salt", r.ID, map[string]service.Answer{last.ID: {Choice: []string{"Set it and let it go"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if inv, _ := f.svc.Involvement("salt"); inv.Name != service.HandsOff || inv.By != "Patch" {
+		t.Errorf("after the interview: %+v", inv)
+	}
+	// A question that sets involvement must offer only levels.
+	bad := service.RoundSpec{Questions: []service.QuestionSpec{{Text: "x", Kind: service.AskChoice, Options: []string{"Lots", "Little"}, Sets: "involvement"}}}
+	if _, err := f.svc.Ask(ctx, "salt", bad); err == nil {
+		t.Error("asked a question setting involvement to something else")
+	}
+	// The first interview's answers still name levels.
+	for opt, want := range map[string]string{"Only the big things": service.HandsOff, "Now and then": service.Milestones, "Often": service.Together} {
+		if l, ok := service.LevelOf(opt); !ok || l.Name != want {
+			t.Errorf("%q = %v %v", opt, l.Name, ok)
 		}
 	}
 }

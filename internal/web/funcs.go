@@ -42,6 +42,7 @@ var funcs = template.FuncMap{
 		}
 		return template.HTML(`<abbr class="term" title="` + template.HTMLEscapeString(help) + `">` + template.HTMLEscapeString(word) + `</abbr>`)
 	},
+	"levels": func() []service.Level { return service.Levels },
 	"roundState": func(state string) string {
 		switch state {
 		case service.RoundWaiting:

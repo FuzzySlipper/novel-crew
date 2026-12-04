@@ -15,6 +15,10 @@
 </div>{{end}}
 </section>
 
+<section id="involvement-part" data-live-part>
+{{template "involvement" (dict "I" $v.Involvement "B" $p.Book)}}
+</section>
+
 <section id="plan-summary" data-live-part>
 <p class="dim">The plan at <code title="canon commit">{{short $v.Rev}}</code>:
 {{with index $v.Lint.Counts "error"}}<a class="problem" href="/b/{{$p.Book}}/story?rev=HEAD#lint">{{.}} problem(s) to fix before the next run</a>{{else}}<span class="good">consistent</span>{{end}}{{with index $v.Lint.Counts "warning"}} · <a href="/b/{{$p.Book}}/story?rev=HEAD#lint">{{.}} warning(s)</a>{{end}}.</p>

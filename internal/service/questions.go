@@ -39,10 +39,12 @@ type Question struct {
 	Kind    string   `yaml:"kind" json:"kind"`
 	Options []string `yaml:"options,omitempty" json:"options,omitempty"`
 	// Required questions cannot be passed.
-	Required bool    `yaml:"required,omitempty" json:"required,omitempty"`
-	On       NoteOn  `yaml:"on,omitempty" json:"on,omitempty"`
-	Answer   *Answer `yaml:"answer,omitempty" json:"answer,omitempty"`
-	Used     *Used   `yaml:"used,omitempty" json:"used,omitempty"`
+	Required bool `yaml:"required,omitempty" json:"required,omitempty"`
+	// Sets names a setting the answer sets: "involvement".
+	Sets   string  `yaml:"sets,omitempty" json:"sets,omitempty"`
+	On     NoteOn  `yaml:"on,omitempty" json:"on,omitempty"`
+	Answer *Answer `yaml:"answer,omitempty" json:"answer,omitempty"`
+	Used   *Used   `yaml:"used,omitempty" json:"used,omitempty"`
 }
 
 // Answer is a person's answer. A pass is an answer with nothing in it: the
@@ -151,6 +153,7 @@ type QuestionSpec struct {
 	Kind     string   `yaml:"kind"`
 	Options  []string `yaml:"options"`
 	Required bool     `yaml:"required"`
+	Sets     string   `yaml:"sets"`
 	// On is what the question is about. A page that is a scene is moved
 	// to Scene, so the scene's page lists it.
 	On NoteOn `yaml:"on"`
@@ -213,7 +216,7 @@ func (s *Service) ask(ctx context.Context, bookName string, spec RoundSpec, inte
 	}
 	store := s.deps.Books(book)
 	for i, sq := range spec.Questions {
-		q := Question{Section: strings.TrimSpace(sq.Section), Text: strings.TrimSpace(sq.Text), Help: strings.TrimSpace(sq.Help), Kind: sq.Kind, Required: sq.Required, On: sq.On}
+		q := Question{Section: strings.TrimSpace(sq.Section), Text: strings.TrimSpace(sq.Text), Help: strings.TrimSpace(sq.Help), Kind: sq.Kind, Required: sq.Required, Sets: sq.Sets, On: sq.On}
 		if q.Kind == "" {
 			q.Kind = AskText
 		}
@@ -232,6 +235,17 @@ func (s *Service) ask(ctx context.Context, bookName string, spec RoundSpec, inte
 			return Round{}, &UsageError{where + ": a text question has no options; make it a choice"}
 		case q.Kind != AskText && len(q.Options) < 2:
 			return Round{}, &UsageError{where + ": a choice needs at least two options"}
+		case q.Sets != "" && q.Sets != "involvement":
+			return Round{}, &UsageError{fmt.Sprintf("%s: the only setting a question can set is involvement, not %q", where, q.Sets)}
+		case q.Sets == "involvement" && q.Kind != AskChoice:
+			return Round{}, &UsageError{where + ": a question that sets involvement is a choice"}
+		}
+		if q.Sets == "involvement" {
+			for _, o := range q.Options {
+				if _, ok := LevelOf(o); !ok {
+					return Round{}, &UsageError{fmt.Sprintf("%s: %q is not an involvement level", where, o)}
+				}
+			}
 		}
 		if q.On.Page != "" && q.On.Scene == "" {
 			if head, err := s.lint(ctx, bookName, ""); err == nil {
@@ -383,6 +397,7 @@ func (s *Service) Answer(ctx context.Context, bookName, roundID string, answers 
 	now := s.deps.Clock().UTC().Format(time.RFC3339)
 	changed := 0
 	cleared := 0
+	var level string // an involvement an answer sets
 	for id, a := range answers {
 		i := r.question(id)
 		if i < 0 {
@@ -433,6 +448,9 @@ func (s *Service) Answer(ctx context.Context, bookName, roundID string, answers 
 		a.By, a.At = s.actor(), now
 		q.Answer = &a
 		changed++
+		if q.Sets == "involvement" && len(a.Choice) == 1 {
+			level = a.Choice[0]
+		}
 	}
 	if changed == 0 && cleared == 0 {
 		return r, nil
@@ -451,6 +469,11 @@ func (s *Service) Answer(ctx context.Context, bookName, roundID string, answers 
 		text += fmt.Sprintf("; %d still waiting", r.Waiting())
 	}
 	op.say(activity.Entry{Event: activity.Answered, Question: roundID, Text: text})
+	if level != "" {
+		if _, err := s.SetInvolvement(ctx, bookName, level); err != nil {
+			return Round{}, op.end(ctx, owned, "", err, "")
+		}
+	}
 	return r, op.end(ctx, owned, "", nil, "")
 }
 

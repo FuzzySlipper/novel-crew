@@ -32,7 +32,7 @@ func Get(n string) (text, sum string, err error) {
 
 // InterviewVersion is the interview a book starts with. Like a prompt, a
 // version is never edited once a book has been asked it.
-const InterviewVersion = "interview/v1"
+const InterviewVersion = "interview/v2"
 
 // Interview returns the interview's first round, as YAML, and its version.
 func Interview() ([]byte, string, error) {

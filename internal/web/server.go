@@ -86,6 +86,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /b/{book}/questions", s.questions)
 	mux.HandleFunc("GET /b/{book}/questions/{round}", s.round)
 	mux.HandleFunc("POST /b/{book}/questions/{round}", s.answer)
+	mux.HandleFunc("POST /b/{book}/involvement", s.setInvolvement)
 	mux.HandleFunc("POST /name", s.setName)
 	return mux
 }
@@ -209,6 +210,10 @@ func (s *Server) book(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if data.Involvement, err = svc.Involvement(book); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	waiting, err := svc.Rounds(book, service.RoundFilter{State: service.RoundWaiting})
 	if err != nil {
 		s.fail(w, r, err)
@@ -308,8 +313,9 @@ type bookPage struct {
 	Notes         []service.Note
 	// Interview is the interview while it waits; Waiting are the other
 	// rounds with questions not yet answered.
-	Interview *service.Round
-	Waiting   []service.Round
+	Interview   *service.Round
+	Waiting     []service.Round
+	Involvement service.Involvement
 }
 
 type runPage struct {

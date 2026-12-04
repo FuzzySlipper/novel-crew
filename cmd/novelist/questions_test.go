@@ -82,3 +82,17 @@ func TestQuestionsCommand(t *testing.T) {
 		t.Errorf("events: %s", events)
 	}
 }
+
+func TestInvolvementCommand(t *testing.T) {
+	h := newHarness(t)
+	h.vars = map[string]string{"NOVELIST_ACTOR": "patch"}
+	if code, out, _ := h.run("questions", "salt-git"); code != exitOK || !strings.Contains(out, "involvement  milestones: Check in at milestones (the default; nobody has set it)\n  for agents: Decide details yourself.") {
+		t.Errorf("list: code %d\n%s", code, out)
+	}
+	if code, out, _ := h.run("questions", "salt-git", "involvement", "hands-off"); code != exitOK || !strings.Contains(out, "hands-off: Set it and let it go (set by patch)") {
+		t.Errorf("set: code %d\n%s", code, out)
+	}
+	if code, _, _ := h.run("questions", "salt-git", "involvement", "lots"); code != exitUsage {
+		t.Errorf("an unknown level: code %d", code)
+	}
+}

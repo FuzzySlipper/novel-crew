@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"strings"
 
 	"novel-crew/internal/service"
 )
@@ -18,7 +19,39 @@ func (s *Server) questions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, "questions", page{Title: "Questions", Book: book, Live: true, Crumbs: bookCrumbs(book, Crumb{Text: "questions"}), Data: rounds})
+	inv, err := svc.Involvement(book)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, "questions", page{Title: "Questions", Book: book, Live: true, Crumbs: bookCrumbs(book, Crumb{Text: "questions"}),
+		Data: questionsPage{Rounds: rounds, Involvement: inv}})
+}
+
+type questionsPage struct {
+	Rounds      []service.Round
+	Involvement service.Involvement
+}
+
+// setInvolvement saves how involved the people on a book want to be.
+func (s *Server) setInvolvement(w http.ResponseWriter, r *http.Request) {
+	if !s.posted(w, r) {
+		return
+	}
+	svc := s.svc(w, r)
+	if svc == nil {
+		return
+	}
+	book := r.PathValue("book")
+	if _, err := svc.SetInvolvement(r.Context(), book, r.PostForm.Get("level")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back := r.PostForm.Get("back")
+	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
+		back = "/b/" + book
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 // roundPage is one round, and for a round in sections, the section shown.

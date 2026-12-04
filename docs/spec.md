@@ -886,7 +886,7 @@ live on the pages.
 - **`event`** is one of a fixed list: `started`, `run-made`, `compiled`,
   `writing`, `retrying`, `written`, `checking`, `checked`, `reported`,
   `triaged`, `noted`, `note-taken`, `note-closed`, `asked`, `answered`,
-  `answer-used`, `stop-asked`, `resumed`, `finished`, `failed`, `stopped`. The counts it carries (words,
+  `answer-used`, `involvement-set`, `stop-asked`, `resumed`, `finished`, `failed`, `stopped`. The counts it carries (words,
   inventions, findings, cost) are whatever that event has; `text` says it
   in a sentence, and an operation's last entry names what it did
   ("Finished writing run 20261203-1"). A `checked` event names its
@@ -1056,6 +1056,7 @@ novelist questions BOOK ask --text TEXT [--help-text TEXT] [--choices A,B,… [-
 novelist questions BOOK wait ROUND [--timeout DURATION]                     block until a round is answered
 novelist questions BOOK use QUESTION --said TEXT [--commit REV]             say what came of an answer
 novelist questions BOOK interview                                           ask the interview's first round
+novelist questions BOOK involvement [hands-off|milestones|together]         read or set how much people want to be asked
 ```
 
 `wait` is for an agent that has nothing else to do until a person answers;
@@ -1068,12 +1069,35 @@ scene's page can find it. The activity log records `asked`, `answered`
 and `answer-used`, and the book page says how many questions wait for an
 answer above everything else on it.
 
+#### How involved a person wants to be
+
+People differ in how they want to make a book. Some set the story up like a
+watchmaker and let it run; others want to write it with the agents, back
+and forth. Both are supported, and the person chooses, on the book page at
+any time or by answering the interview's last question (Patch, 2026-12-04).
+The choice is kept in `<store>/preferences.yml`; until someone makes it,
+agents follow `milestones`.
+
+| Level | The person sees | What it asks of agents |
+| --- | --- | --- |
+| `hands-off`, "Set it and let it go" | They set the story up and the agents take it from there, asking only when they cannot go on. | Decide what you can, and say why in the canon commit. Ask only what blocks the build and cannot be worked out from canon or earlier answers, in as few rounds as you can. Never ask to confirm a decision you can make. |
+| `milestones`, "Check in at milestones" | The agents decide details and ask before the big decisions. | Decide details yourself. Ask before choices that shape the book: new major characters, the outline and its turns, the ending, changes to the premise or style; offer options with a recommendation, one round at each such point. |
+| `together`, "Write it together" | Back and forth as the book takes shape, with options and drafts. | Treat the person as co-writer. Before deciding anything a reader would notice, offer two or three options with a recommendation. Ask small rounds often, and wait for the answer before building on a choice. |
+
+The guidance is text in the code, not a model's choice, and it goes where
+agents look: `novelist questions BOOK` prints the level and its guidance
+above the rounds, and `involvement` prints it alone. Whatever the level,
+everything agents do shows on the pages, and notes are always welcome; the
+level only says how readily they ask first. A question can set the level
+(`sets: involvement`, a choice whose options are the levels), as the
+interview's does.
+
 #### Starting a book: the interview
 
 A book can start with an interview, so a person who has only an idea can
 begin without writing a single canon page. `novelist new BOOK … --interview`
 (or `novelist questions BOOK interview` later) asks the first round from a
-fixed, versioned list in this repository, `prompts/interview/v1.yml`, the
+fixed, versioned list in this repository, `prompts/interview/v2.yml`, the
 same for every book: code asks it, no model chooses it, and like a prompt a
 version is not edited once a book has been asked it. The book page leads
 with the interview while it waits; its page shows one section at a time,
@@ -1089,15 +1113,16 @@ question is required.
 | World | Where and when. What technology there is. Magic or not, and what it cannot do. Anything this world must never have. |
 | Telling | Viewpoint (one character close, several in turn, first person, or you decide). Tense. The tone in a few words. Humour (none, dry, broad). What should get detail other books would skip. |
 | Lines | What it is not. Anything to keep off the page. The ending (happy, bittersweet, open, you decide). |
-| Working | How often to be asked: only the big things, now and then, or often. |
+| Working | How involved to be: set it and let it go, check in at milestones, or write it together (see above). |
 
 The planner reads the answers, writes the canon it can (premise, `style`
 page, characters, places), and asks a second round about what the first left
 open: follow-ups are ordinary rounds, so they show and are answered the same
 way. Rounds go on, each asked when the canon needs them, until the planner
-has what it needs to solve the outline; the `Working` answer says how
+has what it needs to solve the outline; the involvement level says how
 readily it asks. Later in the book, questions keep the same shape, about a
-scene, a run or the book.
+scene, a run or the book. (Version 1 of the interview asked how often to be
+asked; its answers map to the same levels.)
 
 #### Live writing
 
@@ -1115,7 +1140,7 @@ file.
 | Page | Shows |
 | --- | --- |
 | Books | Each book: its title, how many scenes are settled, what is happening now, and the last activity. |
-| Book | Questions waiting for an answer, first; the interview while it is open; whether the plan at `HEAD` is consistent; the pipeline board; who is working on the book now (operations started and not ended, by actor); the activity and canon commits as one feed; open notes; runs. |
+| Book | Questions waiting for an answer, first; the interview while it is open; how involved the person wants to be, to change at any time; whether the plan at `HEAD` is consistent; the pipeline board; who is working on the book now (operations started and not ended, by actor); the activity and canon commits as one feed; open notes; runs. |
 | Story | Lint's findings, as problems in the plan; reading order (the outline) beside story order (the timeline), with each event's scenes or "offstage"; characters and places; a chart with a lane per character across the timeline's periods, marking the events they are at and the scenes that show them. The working tree, `HEAD` or any commit. |
 | Character | Every event on the timeline the character is at or is changed by, in story order, with the changes as sentences; their derived state at the start of any of them. |
 | Scene | The scene's spec in words, the pages its brief reads, its pipeline row, its history, and its notes. |
@@ -1293,7 +1318,7 @@ second, crew integration only once the method holds.
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
 | 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). It will be the builder story from Patch's earlier novel tool: its premise and style guide, outside this repository, answer the interview's first round (Patch, 2026-12-04). | Next. |
 | 6. Observable pipeline | The web pages turned from a control panel into a view of the work: the activity log written by every command, with `$NOVELIST_ACTOR`; canon commits in the feed with lint changes; the pipeline board with code-decided stages and out-of-date packets; scene history; notes for agents and `novelist notes`; stopping by file and `novelist stop`; live writing for runners that stream; plain-language pages and the story chart; the jobs removed. Built in that order, each part useful on its own. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
-| 7. Questions and the interview | Rounds of questions from agents to a person, answered on the pages; `novelist questions`; the fixed first-round interview in `prompts/interview/v1.yml`, asked by `novelist new --interview`; the book page leading with waiting questions. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
+| 7. Questions and the interview | Rounds of questions from agents to a person, answered on the pages; `novelist questions`; the fixed first-round interview in `prompts/interview/`, asked by `novelist new --interview`; the book page leading with waiting questions; the involvement level and its guidance for agents. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
 
 Phase 6 needs nothing from phase 5 and can be built while the novella canon
 is drafted, which gives it real work to show.

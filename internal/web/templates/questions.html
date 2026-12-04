@@ -2,8 +2,10 @@
 {{$p := .}}
 <h1>Questions</h1>
 <p class="dim">What the agents asked, why, what was answered, and what came of it.</p>
+{{template "involvement" (dict "I" .Data.Involvement "B" $p.Book)}}
 <section id="rounds" data-live-part>
-{{range .Data}}{{template "roundcard" (dict "R" . "B" $p.Book)}}{{else}}
+<h2>Rounds</h2>
+{{range .Data.Rounds}}{{template "roundcard" (dict "R" . "B" $p.Book)}}{{else}}
 <p class="empty">No questions yet. Agents ask with <code>novelist questions {{$p.Book}} ask</code>; a new book can start with <code>novelist questions {{$p.Book}} interview</code>.</p>
 {{end}}
 </section>

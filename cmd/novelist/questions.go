@@ -76,11 +76,32 @@ func (e env) questions(ctx context.Context, args []string) int {
 			writeJSON(e.stdout, rounds)
 			return exitOK
 		}
+		if inv, err := svc.Involvement(book); err == nil {
+			printInvolvement(e.stdout, inv)
+			fmt.Fprintln(e.stdout)
+		}
 		if len(rounds) == 0 {
 			fmt.Fprintln(e.stdout, "no questions")
 		}
 		for _, r := range rounds {
 			printRound(e.stdout, r)
+		}
+		return exitOK
+	}
+	if positional[1] == "involvement" && len(positional) <= 3 {
+		var inv service.Involvement
+		if len(positional) == 3 {
+			inv, err = svc.SetInvolvement(ctx, book, positional[2])
+		} else {
+			inv, err = svc.Involvement(book)
+		}
+		if err != nil {
+			return e.fail(err)
+		}
+		if *format == "json" {
+			writeJSON(e.stdout, inv)
+		} else {
+			printInvolvement(e.stdout, inv)
 		}
 		return exitOK
 	}
@@ -126,7 +147,7 @@ func (e env) questions(ctx context.Context, args []string) int {
 			return exitWaiting
 		}
 	default:
-		fmt.Fprintln(e.stderr, "novelist questions: want BOOK ask, BOOK interview, BOOK wait ROUND or BOOK use QUESTION")
+		fmt.Fprintln(e.stderr, "novelist questions: want BOOK ask, BOOK interview, BOOK wait ROUND, BOOK use QUESTION or BOOK involvement [LEVEL]")
 		return exitUsage
 	}
 	if err != nil {
@@ -178,4 +199,15 @@ func printRound(w io.Writer, r service.Round) {
 			fmt.Fprintf(w, "        used by %s: %s\n", q.Used.By, q.Used.Said)
 		}
 	}
+}
+
+// printInvolvement says how involved the people on a book want to be, and
+// what that asks of an agent: every agent that lists questions reads it.
+func printInvolvement(w io.Writer, inv service.Involvement) {
+	who := "the default; nobody has set it"
+	if inv.Set {
+		who = "set by " + inv.By
+	}
+	fmt.Fprintf(w, "involvement  %s: %s (%s)\n", inv.Name, inv.Label, who)
+	fmt.Fprintf(w, "  for agents: %s\n", inv.Guidance)
 }

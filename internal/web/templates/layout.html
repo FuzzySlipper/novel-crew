@@ -84,6 +84,16 @@
   {{with $r.Why}}<div class="small">{{.}}</div>{{end}}
 </div>
 {{end}}
+{{define "involvement"}}{{$i := .I}}
+<details class="involvement" id="involvement">
+  <summary>How involved you want to be: <strong>{{$i.Label}}</strong>{{if not $i.Set}} <span class="dim small">(the default until someone chooses)</span>{{end}}</summary>
+  <form method="post" action="/b/{{.B}}/involvement">
+    <input type="hidden" name="back" value="" data-back>
+    {{range levels}}<label class="level"><input type="radio" name="level" value="{{.Name}}"{{if eq .Name $i.Name}} checked{{end}}> <strong>{{.Label}}</strong><br><span class="small dim">{{.Help}}</span></label>{{end}}
+    <button>Save</button>{{if $i.Set}} <span class="small dim">Set by {{$i.By}}, {{clock (parseTime $i.At)}}.</span>{{end}}
+  </form>
+</details>
+{{end}}
 {{define "noteform"}}
 <form method="post" action="/b/{{.B}}/notes" class="noteform">
   <input type="hidden" name="back" value="" data-back>

@@ -58,6 +58,9 @@ const usage = `usage: novelist COMMAND ...
   questions BOOK interview | BOOK wait ROUND [--timeout DURATION] | BOOK use QUESTION --said TEXT [--commit REV]
           ask the interview; wait for a round's answers (exit 4 at the
           timeout); say what came of an answer
+  questions BOOK involvement [hands-off | milestones | together]
+          how much people want to be asked, and what that asks of agents;
+          follow it when deciding whether to ask
   stop    BOOK RUN [--format text|json]
           ask a run's work, in any process, to stop before its next model call
 

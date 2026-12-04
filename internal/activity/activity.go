@@ -15,34 +15,35 @@ const File = "activity.jsonl"
 
 // Events, in the order an operation usually meets them.
 const (
-	Started    = "started"
-	RunMade    = "run-made"
-	Compiled   = "compiled"
-	Writing    = "writing"
-	Retrying   = "retrying"
-	Written    = "written"
-	Checking   = "checking"
-	Checked    = "checked"
-	Reported   = "reported"
-	Triaged    = "triaged"
-	Noted      = "noted"
-	NoteTaken  = "note-taken"
-	NoteDone   = "note-closed"
-	Asked      = "asked"
-	Answered   = "answered"
-	AnswerUsed = "answer-used"
-	StopAsked  = "stop-asked"
-	Resumed    = "resumed"
-	Finished   = "finished"
-	Failed     = "failed"
-	Stopped    = "stopped"
+	Started        = "started"
+	RunMade        = "run-made"
+	Compiled       = "compiled"
+	Writing        = "writing"
+	Retrying       = "retrying"
+	Written        = "written"
+	Checking       = "checking"
+	Checked        = "checked"
+	Reported       = "reported"
+	Triaged        = "triaged"
+	Noted          = "noted"
+	NoteTaken      = "note-taken"
+	NoteDone       = "note-closed"
+	Asked          = "asked"
+	Answered       = "answered"
+	AnswerUsed     = "answer-used"
+	InvolvementSet = "involvement-set"
+	StopAsked      = "stop-asked"
+	Resumed        = "resumed"
+	Finished       = "finished"
+	Failed         = "failed"
+	Stopped        = "stopped"
 )
 
 // Events is every event, for checking a line.
 var Events = map[string]bool{
 	Started: true, RunMade: true, Compiled: true, Writing: true, Retrying: true,
 	Written: true, Checking: true, Checked: true, Reported: true, Triaged: true,
-	Noted: true, NoteTaken: true, NoteDone: true, Asked: true, Answered: true, AnswerUsed: true, StopAsked: true, Resumed: true,
+	Noted: true, NoteTaken: true, NoteDone: true, Asked: true, Answered: true, AnswerUsed: true, InvolvementSet: true, StopAsked: true, Resumed: true,
 	Finished: true, Failed: true, Stopped: true,
 }
 
