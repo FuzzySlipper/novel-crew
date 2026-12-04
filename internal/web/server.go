@@ -81,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /b/{book}/activity", s.activity)
 	mux.HandleFunc("GET /b/{book}/live", s.live)
 	mux.HandleFunc("POST /b/{book}/run/{run}/stop", s.stop)
+	mux.HandleFunc("POST /b/{book}/notes", s.addNote)
 	mux.HandleFunc("POST /name", s.setName)
 	return mux
 }
@@ -200,6 +201,10 @@ func (s *Server) book(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := bookPage{CanonView: v, Activity: act, Order: r.URL.Query().Get("order")}
+	if data.Notes, err = svc.Notes(book, service.NoteFilter{Open: true}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if pv, err := svc.Pipeline(r.Context(), book); err != nil {
 		data.PipelineError = err.Error()
 	} else {
@@ -228,7 +233,12 @@ func (s *Server) character(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, "character", page{Title: v.Character.Title, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: v.Character.Title}), Data: v})
+	notes, err := svc.Notes(book, service.NoteFilter{On: id})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, "character", page{Title: v.Character.Title, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: v.Character.Title}), Data: characterPage{CharacterView: v, Notes: notes}})
 }
 
 func (s *Server) packet(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +275,7 @@ type bookPage struct {
 	Pipeline      service.PipelineView
 	PipelineError string
 	Order         string // reading (default) or story
+	Notes         []service.Note
 }
 
 type runPage struct {
@@ -324,7 +335,13 @@ type Item struct {
 	Verdict triage.Verdict
 }
 
+type characterPage struct {
+	service.CharacterView
+	Notes []service.Note
+}
+
 type runScenePage struct {
+	Notes    []service.Note
 	View     service.RunSceneView
 	Prose    template.HTML
 	Findings []Item
@@ -337,8 +354,8 @@ type runScenePage struct {
 
 // annotate locates every passage in the prose and builds the highlighted
 // text and the side lists.
-func annotate(v service.RunSceneView) runScenePage {
-	p := runScenePage{View: v, Verdicts: []string{triage.CanonFix, triage.Latitude, triage.Packet, triage.Prompt}}
+func annotate(v service.RunSceneView, notes []service.Note) runScenePage {
+	p := runScenePage{View: v, Notes: notes, Verdicts: []string{triage.CanonFix, triage.Latitude, triage.Packet, triage.Prompt}}
 	var spans []Span
 	add := func(passage, class, label, target string) bool {
 		if passage == "" {
@@ -371,6 +388,11 @@ func annotate(v service.RunSceneView) runScenePage {
 			p.Marks = append(p.Marks, Item{ID: id, Kind: "mark", Class: "mark", Found: found, Mark: m})
 		}
 	}
+	for _, n := range notes {
+		if n.On.Passage != "" {
+			add(n.On.Passage, "note", n.Kind+": "+n.Text, n.ID)
+		}
+	}
 	sort.SliceStable(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
 	p.Prose = Highlight(v.Prose, spans)
 	return p
@@ -387,7 +409,12 @@ func (s *Server) runScene(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	data := annotate(v)
+	notes, err := svc.Notes(book, service.NoteFilter{Run: run, On: scene})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	data := annotate(v, notes)
 	data.Saved = r.URL.Query().Get("saved") == "1"
 	data.Problems = v.TriageProblems
 	s.render(w, r, "runscene", page{Title: scene + " in run " + run, Book: book,
@@ -472,7 +499,7 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		a := annotate(v)
+		a := annotate(v, nil)
 		*side.into = &a
 	}
 	s.render(w, r, "compare", page{Title: "Compare " + scene, Book: book, Crumbs: bookCrumbs(book, Crumb{Text: "compare " + scene}), Data: data})

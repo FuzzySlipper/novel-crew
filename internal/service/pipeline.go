@@ -59,12 +59,12 @@ type Cell struct {
 
 // PipelineRow is one scene's pipeline.
 type PipelineRow struct {
-	Scene  Ref    `json:"scene"`
-	Number int    `json:"number"` // place in reading order, from 1
+	Scene  Ref `json:"scene"`
+	Number int `json:"number"` // place in reading order, from 1
 	// Story is the place of its first event in story order, from 1; 0 when
 	// it has none on the timeline.
-	Story int `json:"story"`
-	POV    string `json:"pov,omitempty"`
+	Story int    `json:"story"`
+	POV   string `json:"pov,omitempty"`
 	// Run is the latest run that includes the scene, if any.
 	Run   string `json:"run,omitempty"`
 	Cells []Cell `json:"cells"`

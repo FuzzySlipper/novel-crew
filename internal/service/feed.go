@@ -139,7 +139,8 @@ func (s *Service) Activity(ctx context.Context, bookName string, f ActivityFilte
 		}
 	}
 	actors, runs, events := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for i := range entries {
+	// Newest first, so entries made at the same moment keep their order.
+	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
 		actors[e.Actor] = true
 		events[e.Event] = true

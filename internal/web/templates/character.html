@@ -18,6 +18,9 @@
 </li>
 {{else}}<li class="dim">Nothing on the timeline involves them yet.</li>{{end}}
 </ol>
+<h2>Notes</h2>
+<div id="notes" data-live-part>{{template "notes" (dict "N" $v.Notes "B" $p.Book)}}</div>
+{{template "noteform" (dict "B" $p.Book "Page" $v.Character.ID)}}
 </section>
 <section>
 <h2>State</h2>

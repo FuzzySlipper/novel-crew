@@ -66,3 +66,25 @@
 {{else}}<li class="dim">Nothing has happened yet.</li>{{end}}
 </ol>
 {{end}}
+{{define "notes"}}{{$book := .B}}
+<ul class="notes">
+{{range .N}}<li class="note-item n-{{.Status}}" id="{{.ID}}">
+  <div><span class="badge kind-{{.Kind}}" title="{{noteHelp .Kind}}">{{.Kind}}</span> <strong>{{.By}}</strong> <span class="dim small">{{clock (parseTime .At)}} · on {{if .On.Scene}}<a href="/b/{{$book}}/scene/{{.On.Scene}}">{{.About}}</a>{{else}}{{.About}}{{end}}</span></div>
+  <div class="note-text">{{.Text}}</div>
+  <div class="small">{{if eq .Status "open"}}<span class="dim">Waiting for an agent.</span>{{else if eq .Status "taken"}}<span class="working-text">{{.TakenBy}} is working on it.</span>{{else}}{{with .Closed}}<span class="good">Answered by {{.By}}:</span> {{.Said}}{{if .Commit}} <code class="dim">{{short .Commit}}</code>{{end}}{{if .Run}} <a href="/b/{{$book}}/run/{{.Run}}">run {{.Run}}</a>{{end}}{{end}}{{end}}</div>
+</li>{{else}}<li class="dim">No notes.</li>{{end}}
+</ul>
+{{end}}
+{{define "noteform"}}
+<form method="post" action="/b/{{.B}}/notes" class="noteform">
+  <input type="hidden" name="back" value="" data-back>
+  {{with .Run}}<input type="hidden" name="run" value="{{.}}">{{end}}
+  {{with .Scene}}<input type="hidden" name="scene" value="{{.}}">{{end}}
+  {{with .Page}}<input type="hidden" name="page" value="{{.}}">{{end}}
+  {{if .Passage}}<input type="hidden" name="passage" value="" data-passage>
+  <p class="small dim" data-passage-show>Select words in the prose to attach the note to them, or leave it on the whole scene.</p>{{end}}
+  <div class="kinds">{{range noteKinds}}<label title="{{noteHelp .}}"><input type="radio" name="kind" value="{{.}}" required> {{.}}</label> {{end}}</div>
+  <textarea name="text" rows="3" placeholder="What should change, in your own words" required></textarea>
+  <button>Leave a note for the agents</button>
+</form>
+{{end}}

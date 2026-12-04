@@ -31,6 +31,12 @@
 <p class="small dim">The brief reads {{len $v.Inputs}} pages of the plan: {{range $i, $in := $v.Inputs}}{{if $i}}, {{end}}{{$in.Title}}{{end}}.</p>
 </section>
 
+<section id="notes" data-live-part>
+<h2>Notes</h2>
+{{template "notes" (dict "N" $v.Notes "B" $p.Book)}}
+</section>
+{{template "noteform" (dict "B" $p.Book "Scene" $v.Scene.ID)}}
+
 <section id="history" data-live-part>
 <h2>History</h2>
 <p class="small dim">Newest first: changes to the pages the brief reads, and every run that wrote the scene.</p>

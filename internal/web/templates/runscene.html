@@ -7,10 +7,15 @@
   <label><input type="checkbox" data-hide="f" checked> findings</label>
   <label><input type="checkbox" data-hide="inv" checked> inventions</label>
   <label><input type="checkbox" data-hide="mark" checked> polish marks</label>
+  <label><input type="checkbox" data-hide="note" checked> notes</label>
 </div>
 <div class="columns wide-left">
 <section><div class="prose">{{$d.Prose}}</div></section>
 <section class="side">
+
+<h2>Notes</h2>
+{{template "notes" (dict "N" $d.Notes "B" $p.Book)}}
+{{template "noteform" (dict "B" $p.Book "Run" $v.Run "Scene" $v.Scene.ID "Passage" true)}}
 
 <h2>Findings</h2>
 {{range $d.Findings}}{{$f := .Finding}}
@@ -28,7 +33,7 @@
 {{range $d.Problems}}<p class="problem">{{.}}</p>{{end}}
 {{if $d.Inventor}}
 <form method="post" action="/b/{{$p.Book}}/run/{{$v.Run}}/scene/{{$v.Scene.ID}}/triage" class="triage">
-<label class="by">Triaged by <input name="by" value="patch" size="16"></label>
+<label class="by">Triaged by <input name="by" value="{{$p.Name}}" placeholder="your name" size="16" required></label>
 {{range $d.Inventor}}{{$i := inv .Inv}}{{$t := .Verdict}}
 <div class="item inv" id="{{.ID}}">
   <div><strong>{{.ID}}</strong> <span class="badge">{{$i.Kind}}</span>{{if $i.Unanchored}} <span class="badge">unanchored</span>{{end}}{{if $i.Page}} <span class="dim small">for <code>{{$i.Page}}</code></span>{{end}}</div>

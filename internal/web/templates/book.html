@@ -13,6 +13,10 @@
 <h2>Working now</h2>
 {{template "now" (dict "A" $v.Activity "B" $p.Book)}}
 </section>
+<section id="open-notes" data-live-part>
+<h2>Open notes</h2>
+{{template "notes" (dict "N" $v.Notes "B" $p.Book)}}
+</section>
 <section id="feed" data-live-part>
 <h2>What happened <a class="small" href="/b/{{$p.Book}}/activity">everything</a></h2>
 {{template "feed" (dict "A" $v.Activity "B" $p.Book)}}

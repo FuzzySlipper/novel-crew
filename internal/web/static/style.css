@@ -171,3 +171,15 @@ ul.inventions { margin: 0.3rem 0; padding-left: 1.1rem; }
 .tag.v-canon_fix { color: var(--accent); border-color: var(--accent); border-style: solid; }
 .tag.v-packet, .tag.v-prompt { color: var(--warning); border-color: var(--warning); border-style: solid; }
 .tag.untriaged { color: var(--warning); }
+mark.note { background: transparent; border-bottom: 2px dashed var(--accent); }
+body.hide-note mark.note { border-bottom: none; }
+ul.notes { list-style: none; padding: 0; margin: 0 0 0.6rem; }
+li.note-item { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; padding: 0.45rem 0.6rem; margin: 0.35rem 0; }
+li.note-item.n-closed { border-left-color: var(--good); opacity: 0.85; }
+li.note-item.n-taken { border-left-color: var(--warning); }
+.note-text { margin: 0.2rem 0; white-space: pre-wrap; }
+.working-text { color: var(--warning); }
+form.noteform { background: var(--panel); border: 1px dashed var(--line); padding: 0.6rem; border-radius: 4px; margin: 0.4rem 0 1rem; }
+form.noteform textarea { width: 100%; font: inherit; margin: 0.3rem 0; }
+form.noteform .kinds label { margin-right: 0.5rem; font-size: 0.9em; }
+.passage-picked { color: var(--fg); font-style: italic; }

@@ -49,3 +49,19 @@ if (liveURL && window.EventSource) {
     if (!pending) pending = setTimeout(redraw, 400);
   });
 }
+
+// Selecting words in a scene's prose attaches the note form to them.
+const passageField = document.querySelector("input[data-passage]");
+if (passageField) {
+  const show = document.querySelector("[data-passage-show]");
+  const prose = document.querySelector(".prose");
+  document.addEventListener("selectionchange", () => {
+    const sel = document.getSelection();
+    if (!sel || sel.isCollapsed || !prose || !prose.contains(sel.anchorNode) || !prose.contains(sel.focusNode)) return;
+    const text = sel.toString().replace(/\s+/g, " ").trim();
+    if (text.length < 3) return;
+    passageField.value = text;
+    show.textContent = "On: “" + (text.length > 160 ? text.slice(0, 160) + "…" : text) + "”";
+    show.classList.add("passage-picked");
+  });
+}

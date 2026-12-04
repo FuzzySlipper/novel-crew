@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
-	"novel-crew/internal/activity"
 	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
 	"novel-crew/internal/service"
@@ -47,6 +47,10 @@ const usage = `usage: novelist COMMAND ...
           run checkers over a run's written scenes (default: all it has)
   report  BOOK RUN [--against RUN] [--format markdown|json]
           counts, inventions, triage, findings, polish and cost; writes report.md
+  notes   BOOK [--open] [--on SCENE|PAGE] [--run RUN] [--format text|json]
+          the notes people left on the pages, for agents to answer
+  notes   BOOK take NOTE | BOOK close NOTE --said TEXT [--commit REV] [--run RUN]
+          mark a note as being worked on, or answer it
   stop    BOOK RUN [--format text|json]
           ask a run's work, in any process, to stop before its next model call
 
@@ -125,6 +129,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.write(ctx, args[1:])
 	case cmd == "check":
 		return e.check(ctx, args[1:])
+	case cmd == "notes":
+		return e.notes(ctx, args[1:])
 	case cmd == "stop":
 		return e.stop(ctx, args[1:])
 	case cmd == "report":
@@ -676,6 +682,75 @@ func (e env) report(ctx context.Context, args []string) int {
 	} else {
 		fmt.Fprint(e.stdout, res.Markdown)
 		fmt.Fprintf(e.stderr, "written to %s\n", res.Path)
+	}
+	return exitOK
+}
+
+func (e env) notes(ctx context.Context, args []string) int {
+	fs := e.flagSet("notes")
+	open := fs.Bool("open", false, "list only notes not yet closed")
+	on := fs.String("on", "", "list only notes on this scene or canon page")
+	run := fs.String("run", "", "list only notes on this run's prose; with close, the run that answers the note")
+	said := fs.String("said", "", "with close: what was done about the note")
+	commit := fs.String("commit", "", "with close: the canon commit that answers the note")
+	format := fs.String("format", "text", "output format: text or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if *format != "text" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist notes: --format must be text or json, not %q\n", *format)
+		return exitUsage
+	}
+	if len(positional) != 1 && len(positional) != 3 {
+		fmt.Fprintln(e.stderr, "novelist notes: want BOOK, or BOOK take NOTE, or BOOK close NOTE --said TEXT")
+		return exitUsage
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	book := positional[0]
+	if len(positional) == 1 {
+		notes, err := svc.Notes(book, service.NoteFilter{Open: *open, On: *on, Run: *run})
+		if err != nil {
+			return e.fail(err)
+		}
+		if *format == "json" {
+			writeJSON(e.stdout, notes)
+			return exitOK
+		}
+		if len(notes) == 0 {
+			fmt.Fprintln(e.stdout, "no notes")
+		}
+		for _, n := range notes {
+			fmt.Fprintf(e.stdout, "%s  %s  %s on %s, by %s\n    %s\n", n.ID, n.Status, n.Kind, n.About(), n.By, n.Text)
+			if n.TakenBy != "" && n.Status == service.NoteTaken {
+				fmt.Fprintf(e.stdout, "    taken by %s\n", n.TakenBy)
+			}
+			if n.Closed != nil {
+				fmt.Fprintf(e.stdout, "    closed by %s: %s\n", n.Closed.By, n.Closed.Said)
+			}
+		}
+		return exitOK
+	}
+	var n service.Note
+	switch positional[1] {
+	case "take":
+		n, err = svc.TakeNote(ctx, book, positional[2])
+	case "close":
+		n, err = svc.CloseNote(ctx, book, positional[2], service.NoteAnswer{Said: *said, Commit: *commit, Run: *run})
+	default:
+		fmt.Fprintf(e.stderr, "novelist notes: %q is not take or close\n", positional[1])
+		return exitUsage
+	}
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, n)
+	} else {
+		fmt.Fprintf(e.stdout, "note %s is %s\n", n.ID, n.Status)
 	}
 	return exitOK
 }

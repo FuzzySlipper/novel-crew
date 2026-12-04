@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"novel-crew/internal/activity"
+	"novel-crew/internal/config"
+	"novel-crew/internal/service"
 )
 
 func (h *harness) activity(t *testing.T) []activity.Entry {
@@ -141,5 +144,46 @@ func TestStopFromAnotherProcess(t *testing.T) {
 	}
 	if last := entries[len(entries)-1]; !resumed || last.Event != activity.Finished {
 		t.Errorf("resumed %v, last %+v", resumed, last)
+	}
+}
+
+func TestNotesCommand(t *testing.T) {
+	h := newHarness(t)
+	cfg, err := config.Load(h.env.getenv("NOVELIST_CONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := service.New(cfg, h.env.deps).WithActor("patch")
+	n, err := pages.AddNote(context.Background(), "salt-git", service.Note{Kind: "more", Text: "Give the gate more weight.", On: service.NoteOn{Scene: "s05"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.vars = map[string]string{"NOVELIST_ACTOR": "novel-salt.planner"}
+	if code, out, _ := h.run("notes", "salt-git", "--open"); code != exitOK || !strings.Contains(out, n.ID+"  open  more on s05, by patch\n    Give the gate more weight.") {
+		t.Errorf("list: %d\n%s", code, out)
+	}
+	if code, out, _ := h.run("notes", "salt-git", "take", n.ID); code != exitOK || out != "note "+n.ID+" is taken\n" {
+		t.Errorf("take: %d %s", code, out)
+	}
+	if code, _, errOut := h.run("notes", "salt-git", "close", n.ID); code != exitUsage || !strings.Contains(errOut, "needs --said") {
+		t.Errorf("close without --said: %d %s", code, errOut)
+	}
+	if code, out, errOut := h.run("notes", "salt-git", "close", n.ID, "--said", "Beat 2 now lingers at the gate."); code != exitOK {
+		t.Errorf("close: %d %s%s", code, out, errOut)
+	}
+	if _, out, _ := h.run("notes", "salt-git", "--open"); out != "no notes\n" {
+		t.Errorf("open after close: %s", out)
+	}
+	if _, out, _ := h.run("notes", "salt-git", "--on", "s05", "--format", "json"); !strings.Contains(out, `"said": "Beat 2 now lingers at the gate."`) || !strings.Contains(out, `"by": "novel-salt.planner"`) {
+		t.Errorf("json: %s", out)
+	}
+	var events []string
+	for _, e := range h.activity(t) {
+		if e.Note == n.ID {
+			events = append(events, e.Event+" by "+e.Actor)
+		}
+	}
+	if strings.Join(events, "; ") != "noted by patch; note-taken by novel-salt.planner; note-closed by novel-salt.planner" {
+		t.Errorf("activity: %v", events)
 	}
 }

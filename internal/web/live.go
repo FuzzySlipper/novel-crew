@@ -68,6 +68,31 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "activity", page{Title: "Activity", Book: book, Live: true, Crumbs: bookCrumbs(book, Crumb{Text: "activity"}), Data: v})
 }
 
+// addNote saves a note left on the pages.
+func (s *Server) addNote(w http.ResponseWriter, r *http.Request) {
+	if !s.posted(w, r) {
+		return
+	}
+	svc := s.svc(w, r)
+	if svc == nil {
+		return
+	}
+	book := r.PathValue("book")
+	f := r.PostForm
+	n := service.Note{Kind: f.Get("kind"), Text: f.Get("text"), On: service.NoteOn{
+		Run: f.Get("run"), Scene: f.Get("scene"), Passage: strings.TrimSpace(f.Get("passage")), Page: f.Get("page")}}
+	saved, err := svc.AddNote(r.Context(), book, n)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back := f.Get("back")
+	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
+		back = "/b/" + book
+	}
+	http.Redirect(w, r, back+"#"+saved.ID, http.StatusSeeOther)
+}
+
 // stop asks a run to stop before its next model call.
 func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 	if !s.posted(w, r) {

@@ -80,6 +80,8 @@ type SceneView struct {
 	History []SceneEvent `json:"history"`
 	// Inputs are the canon pages its brief reads now, by title.
 	Inputs []Ref `json:"inputs"`
+	// Notes are the notes on the scene or its prose in any run.
+	Notes []Note `json:"notes"`
 }
 
 // sceneCommits is how far back a scene's history looks in canon.
@@ -228,6 +230,9 @@ func (s *Service) SceneView(ctx context.Context, bookName, scene string) (SceneV
 		}
 	}
 	sort.SliceStable(v.History, func(i, j int) bool { return v.History[i].Time.After(v.History[j].Time) })
+	if v.Notes, err = s.Notes(bookName, NoteFilter{On: scene}); err != nil {
+		return SceneView{}, err
+	}
 	return v, nil
 }
 

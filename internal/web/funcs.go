@@ -22,7 +22,7 @@ var funcs = template.FuncMap{
 		}
 		return rev
 	},
-	"join":  strings.Join,
+	"join": strings.Join,
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {
@@ -30,21 +30,24 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
-	"clock":   clock,
+	"clock":     clock,
+	"noteKinds": func() []string { return service.NoteKinds },
+	"noteHelp":  func(k string) string { return service.NoteKindHelp[k] },
+	"parseTime": func(s string) time.Time { t, _ := time.Parse(time.RFC3339, s); return t },
 	"verdictWords": func(v string) string {
 		if w, ok := map[string]string{"latitude": "allowed", "canon_fix": "fixed in the plan", "packet": "the brief left it out", "prompt": "the writer's instructions"}[v]; ok {
 			return w
 		}
 		return v
 	},
-	"stages":  func() []string { return service.Stages },
+	"stages": func() []string { return service.Stages },
 	"stageName": func(st string) string {
 		return map[string]string{"plan": "Plan", "packet": "Brief", "written": "Written", "checked": "Checked", "triaged": "Verdicts", "settled": "Settled"}[st]
 	},
 	"stageHelp": func(st string) string { return stageHelp[st] },
-	"ago":     func(t time.Time) string { return ago(time.Since(t)) },
-	"dollars": func(c float64) string { return fmt.Sprintf("$%.2f", c) },
-	"lower": strings.ToLower,
+	"ago":       func(t time.Time) string { return ago(time.Since(t)) },
+	"dollars":   func(c float64) string { return fmt.Sprintf("$%.2f", c) },
+	"lower":     strings.ToLower,
 	"money": func(c *float64) string {
 		if c == nil {
 			return "unknown"
