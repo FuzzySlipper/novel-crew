@@ -804,7 +804,7 @@ decisions on the board.
 One Go command, `novelist`:
 
 ```
-novelist new     BOOK --canon DIR --store DIR [--title TITLE]   make a book: canon repository, store, config entry
+novelist new     BOOK --canon DIR --store DIR [--title TITLE] [--interview]   make a book: canon repository, store, config entry
 novelist serve   [--listen ADDR]                      web pages that show the pipeline at work
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
 novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
@@ -816,6 +816,7 @@ novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
 novelist route   BOOK RUN                             send findings to owning seats
 novelist notes   BOOK [take|close NOTE …]              read and answer notes left on the pages
 novelist stop    BOOK RUN                             ask a run to stop before its next model call
+novelist questions BOOK [ask|wait|use|interview …]     ask a person questions and read the answers
 novelist lint    BOOK                                  canon checks: references, order, changes against derived state
 ```
 
@@ -883,8 +884,8 @@ live on the pages.
   shown as interrupted.
 - **`event`** is one of a fixed list: `started`, `run-made`, `compiled`,
   `writing`, `retrying`, `written`, `checking`, `checked`, `reported`,
-  `triaged`, `noted`, `note-taken`, `note-closed`, `stop-asked`, `resumed`,
-  `finished`, `failed`, `stopped`. The counts it carries (words,
+  `triaged`, `noted`, `note-taken`, `note-closed`, `asked`, `answered`,
+  `answer-used`, `stop-asked`, `resumed`, `finished`, `failed`, `stopped`. The counts it carries (words,
   inventions, findings, cost) are whatever that event has; `text` says it
   in a sentence, and an operation's last entry names what it did
   ("Finished writing run 20261203-1"). A `checked` event names its
@@ -996,6 +997,98 @@ descends from the note's `canon`). The note and its answer show where it was
 left, in the scene history and the activity. `novelist route` will send open
 notes to the owning seat with the run's findings.
 
+#### Questions for people
+
+Notes carry a person's word to the agents; questions carry an agent's to a
+person. An agent asks when only a person can decide: what the story is
+about, a choice between two plans, whether a scene's ending lands as meant.
+A question can be about something (a scene, a page, a run) or about the
+book as a whole, which nothing else on the pages can hold (Patch,
+2026-12-04).
+
+Questions come in rounds. A round is a few questions asked together, with a
+line on why; a single question is a round of one. Each round is a file,
+`<store>/questions/r<N>.yml`, numbered per book, holding its questions and,
+as they come, their answers:
+
+```yaml
+id: r2
+by: novel-builder.planner
+at: 2026-12-04T10:20:00Z
+title: Harold's crew
+why: The interview named Sylwen and Marta; the outline needs two more hands on the site.
+questions:
+  - id: r2-1
+    text: Should the crew include someone who fought on the settlers' side?
+    help: It would give the rebuilding a quiet tension that is not a villain.
+    kind: choice                     # text, choice, choices
+    options: [Yes, No, You decide]
+    on: {page: thornhaven}           # optional, as a note's on
+    answer: {by: patch, at: 2026-12-04T11:02:00Z, choice: [Yes], text: "A Gerna man who was conscripted, not a volunteer."}
+    used: {by: novel-builder.planner, at: 2026-12-04T11:40:00Z, said: "Added Kesk to the cast.", commit: 7c1d…}
+```
+
+- **`kind`** is `text` (words), `choice` (one option) or `choices` (any
+  number). A choice still takes words beside it. "You decide" is an answer,
+  not a skip: it tells the agent the choice is theirs.
+- A person may **pass** on a question; it is then answered with nothing,
+  and the agent decides.
+- An answer can be changed until an agent marks it **used**, saying what
+  came of it and, when canon changed, the commit (checked as a note's is).
+  After that, a person leaves a note instead.
+- Code decides a round's state: **waiting** while any question has no
+  answer, **answered** when every one has an answer or a pass, **used**
+  when every answer is used.
+
+Answers are not canon. An agent turns them into canon pages and commits
+those; the round stays in the store as the record of what was asked and
+said, and each canon commit that used an answer names it.
+
+Agents ask and read with `novelist questions`:
+
+```
+novelist questions BOOK [--waiting | --answered] [--round ROUND] [--format text|json]   list rounds and their questions
+novelist questions BOOK ask --file FILE                                     ask a round (YAML: title, why, questions)
+novelist questions BOOK ask --text TEXT [--on PAGE|SCENE] [--run RUN] [--choices A,B,…]   ask one question
+novelist questions BOOK wait ROUND [--timeout DURATION]                     block until a round is answered
+novelist questions BOOK use QUESTION --said TEXT [--commit REV]             say what came of an answer
+novelist questions BOOK interview                                           ask the interview's first round
+```
+
+`wait` is for an agent that has nothing else to do until a person answers;
+it ends when the round is answered, or when the timeout passes, with an
+exit status that says which. The activity log records `asked`, `answered`
+and `answer-used`, and the book page says how many questions wait for an
+answer above everything else on it.
+
+#### Starting a book: the interview
+
+A book can start with an interview, so a person who has only an idea can
+begin without writing a single canon page. `novelist new BOOK … --interview`
+(or `novelist questions BOOK interview` later) asks the first round from a
+fixed, versioned list in this repository, `interview/v1.yml`, the same for
+every book: code asks it, no model chooses it. The pages show the interview
+on the book page as a form a section at a time, saving each answer as it is
+given, so it can be left and resumed.
+
+| Section | Asks |
+| --- | --- |
+| The idea | The story, in as many words as come (the main prompt; nothing else is required). What made you want to write it. |
+| Shape | How long (short story, novella, novel, a volume of a series). The genre in your words. Books or authors it should feel like, and what about them: the planner turns names into traits on the `style` page, never "write like X". |
+| People | The main character, then and now. Who else matters. The relationship at its centre, if there is one, and how fast it should move. |
+| World | Where and when. What technology there is. Magic or not, and what it cannot do. Anything this world must never have. |
+| Telling | Viewpoint (one character close, several in turn, first person, or you decide). Tense. The tone in a few words. Humour (none, dry, broad). What should get detail other books would skip. |
+| Lines | What it is not. Anything to keep off the page. The ending (happy, bittersweet, open, you decide). |
+| Working | How often to be asked: only the big things, now and then, or often. |
+
+The planner reads the answers, writes the canon it can (premise, `style`
+page, characters, places), and asks a second round about what the first left
+open: follow-ups are ordinary rounds, so they show and are answered the same
+way. Rounds go on, each asked when the canon needs them, until the planner
+has what it needs to solve the outline; the `Working` answer says how
+readily it asks. Later in the book, questions keep the same shape, about a
+scene, a run or the book.
+
 #### Live writing
 
 A scene being written is shown as it arrives. `claude` (asked for
@@ -1012,7 +1105,7 @@ file.
 | Page | Shows |
 | --- | --- |
 | Books | Each book: its title, how many scenes are settled, what is happening now, and the last activity. |
-| Book | Whether the plan at `HEAD` is consistent; the pipeline board; who is working on the book now (operations started and not ended, by actor); the activity and canon commits as one feed; open notes; runs. |
+| Book | Questions waiting for an answer, first; the interview while it is open; whether the plan at `HEAD` is consistent; the pipeline board; who is working on the book now (operations started and not ended, by actor); the activity and canon commits as one feed; open notes; runs. |
 | Story | Lint's findings, as problems in the plan; reading order (the outline) beside story order (the timeline), with each event's scenes or "offstage"; characters and places; a chart with a lane per character across the timeline's periods, marking the events they are at and the scenes that show them. The working tree, `HEAD` or any commit. |
 | Character | Every event on the timeline the character is at or is changed by, in story order, with the changes as sentences; their derived state at the start of any of them. |
 | Scene | The scene's spec in words, the pages its brief reads, its pipeline row, its history, and its notes. |
@@ -1020,6 +1113,7 @@ file.
 | Run | The report: scenes, findings by checker, polish rates against budgets, triage problems, cost by role; who is working on it now, with a button to stop it; its activity; a comparison with another run. |
 | Run scene | The prose with every finding, invention, polish mark and note highlighted where its passage is, live while it is written; the findings, the inventions with a triage form, the polish counts, what the writer was sent, and its raw answers. |
 | Compare | One scene's prose from two runs side by side, for bake-offs. |
+| Questions | Every round, newest first: what was asked and why, the answers, and what came of each. Answering happens here and on the book page. |
 | Activity | The whole feed for a book, filtered by actor, run, scene or event. |
 
 Triage saved from the pages is the same `triage/<scene>.yml` a person would
@@ -1187,8 +1281,9 @@ second, crew integration only once the method holds.
 | 2. Compile | Deterministic packets in the book store's packet cache, which refuses to replace a packet with different bytes; packet headers recording inputs (page blob hashes, the events state was derived from); the `style` page's token budget; golden packets for the fixture; `novelist compile`. Lint gained the checks compile relies on (voice notes, the style page's register sections, broken links). | A store location per book in the configuration (`store:`). | Done, 2026-11-26. |
 | 3. Models and write | The runner interface (`claude -p`, `codex exec`, scripted fakes), with tokens and cost per call in `usage.jsonl`; the run store and `run.yml`; `prompts/writer/v1.md`; output parsing with one retry; the continuity tail; `novelist run` and `novelist write`. Smoke-tested on the fixture with `claude` and `haiku`: about half a cent a scene. | The cheap writer model to calibrate with (anything `claude` or `codex` can run). | Done, 2026-11-26. |
 | 4. Checkers and report | `length` and the countable half of `polish` in code; `spec`, `continuity` and the figurative half of `polish` by a cheap model, each prompt versioned; quote checks on findings; polish budgets on the `style` page; triage files and their checks; `novelist check` (with `--roles`), `report --against`, and `run` checking what it writes. Smoke-tested on the fixture with `haiku` writing and checking: about one cent a scene for both. | Nothing to start: placeholder budgets on the `style` page will do. The reference novel is only needed to calibrate them. | Done, 2026-11-26. |
-| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). | Next. |
+| 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). It will be the builder story from Patch's earlier novel tool: its premise and style guide, outside this repository, answer the interview's first round (Patch, 2026-12-04). | Next. |
 | 6. Observable pipeline | The web pages turned from a control panel into a view of the work: the activity log written by every command, with `$NOVELIST_ACTOR`; canon commits in the feed with lint changes; the pipeline board with code-decided stages and out-of-date packets; scene history; notes for agents and `novelist notes`; stopping by file and `novelist stop`; live writing for runners that stream; plain-language pages and the story chart; the jobs removed. Built in that order, each part useful on its own. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
+| 7. Questions and the interview | Rounds of questions from agents to a person, answered on the pages; `novelist questions`; the fixed first-round interview in `interview/v1.yml`, asked by `novelist new --interview`; the book page leading with waiting questions. | Approval of this design. | Proposed, 2026-12-04. |
 
 Phase 6 needs nothing from phase 5 and can be built while the novella canon
 is drafted, which gives it real work to show.
