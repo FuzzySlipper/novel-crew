@@ -417,7 +417,7 @@ func (s *Server) runScene(w http.ResponseWriter, r *http.Request) {
 	data := annotate(v, notes)
 	data.Saved = r.URL.Query().Get("saved") == "1"
 	data.Problems = v.TriageProblems
-	s.render(w, r, "runscene", page{Title: scene + " in run " + run, Book: book,
+	s.render(w, r, "runscene", page{Title: scene + " in run " + run, Book: book, Live: !v.Written,
 		Crumbs: bookCrumbs(book, Crumb{Text: "run " + run, URL: "/b/" + book + "/run/" + run}, Crumb{Text: scene}), Data: data})
 }
 

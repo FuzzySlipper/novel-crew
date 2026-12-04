@@ -183,3 +183,5 @@ form.noteform { background: var(--panel); border: 1px dashed var(--line); paddin
 form.noteform textarea { width: 100%; font: inherit; margin: 0.3rem 0; }
 form.noteform .kinds label { margin-right: 0.5rem; font-size: 0.9em; }
 .passage-picked { color: var(--fg); font-style: italic; }
+.live-prose { white-space: pre-wrap; }
+.live-prose::after { content: "▍"; color: var(--accent); animation: blink 1s infinite; }

@@ -2,9 +2,7 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -77,7 +75,7 @@ func resume(op *operation, store bookstore.Store, runID string) error {
 	if !ok {
 		return nil
 	}
-	if err := os.Remove(store.RunPath(runID, StopFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := store.RemoveRun(runID, StopFile); err != nil {
 		return err
 	}
 	op.say(activity.Entry{Event: activity.Resumed, Run: runID, Text: fmt.Sprintf("Resumed run %s, which %s had stopped", runID, req.By)})

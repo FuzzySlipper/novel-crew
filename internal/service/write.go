@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"novel-crew/internal/activity"
@@ -323,7 +324,11 @@ func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.
 		}
 		result.Attempts = attempt
 		start := w.s.deps.Clock()
-		resp, err := w.runner.Run(ctx, model.Request{System: w.system, Prompt: prompt, Model: w.cfg.Roles.Writer.Model, Settings: w.cfg.Roles.Writer.Settings})
+		live := w.live(scene)
+		resp, err := w.runner.Run(ctx, model.Request{System: w.system, Prompt: prompt, Model: w.cfg.Roles.Writer.Model, Settings: w.cfg.Roles.Writer.Settings, Partial: live})
+		if rerr := w.store.RemoveRun(id, LivePath(scene)); rerr != nil && err == nil {
+			err = rerr
+		}
 		line := usageLine{
 			Time: start.UTC().Format(time.RFC3339), Role: "writer", Scene: scene, Attempt: attempt,
 			Runner: w.cfg.Roles.Writer.Runner, Usage: resp.Usage,
@@ -382,6 +387,41 @@ func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.
 		return nil
 	}
 	return nil
+}
+
+// LiveProse is the prose part of an answer still arriving: what follows
+// <prose>, up to </prose> if it has come.
+func LiveProse(sofar string) string {
+	_, after, ok := strings.Cut(sofar, "<prose>")
+	if !ok {
+		return ""
+	}
+	prose, _, _ := strings.Cut(after, "</prose>")
+	return strings.TrimSpace(prose)
+}
+
+// LivePath is where a scene's answer so far is kept while it is written.
+func LivePath(scene string) string { return "live/" + scene + ".txt" }
+
+// liveEvery is how often the answer so far is saved while it streams.
+const liveEvery = 700 * time.Millisecond
+
+// live returns the Partial callback for writing a scene: it keeps the
+// answer so far in the run's live file, at most every liveEvery, for the
+// pages to follow. A failure to save it never stops the writing.
+func (w sceneWriter) live(scene string) func(string) {
+	var last time.Time
+	var mu sync.Mutex
+	return func(sofar string) {
+		mu.Lock()
+		defer mu.Unlock()
+		now := w.s.deps.Clock()
+		if !last.IsZero() && now.Sub(last) < liveEvery {
+			return
+		}
+		last = now
+		_ = w.store.WriteRun(w.cfg.ID, LivePath(scene), []byte(sofar))
+	}
 }
 
 func shortRev(rev string) string {

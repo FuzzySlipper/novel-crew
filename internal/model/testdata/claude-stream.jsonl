@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","model":"claude-haiku-5-5","tools":[]}
+{"type":"stream_event","event":{"type":"message_start","message":{"model":"claude-haiku-5-5"}}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"<prose>Hi"}}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":".</prose><inventions>[]</inventions>"}}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"<prose>Hi.</prose><inventions>[]</inventions>"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"<prose>Hi.</prose><inventions>[]</inventions>","total_cost_usd":0.0003169,"usage":{"input_tokens":2,"cache_creation_input_tokens":1521,"cache_read_input_tokens":0,"output_tokens":25},"modelUsage":{"claude-haiku-5-5":{}}}

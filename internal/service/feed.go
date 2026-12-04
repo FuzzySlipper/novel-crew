@@ -301,17 +301,27 @@ func (s *Service) Stamp(ctx context.Context, bookName string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	size := 0
+	size, live := 0, 0
 	if book.Store != "" {
-		data, err := s.deps.Books(book).ReadFile(activity.File)
+		store := s.deps.Books(book)
+		data, err := store.ReadFile(activity.File)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 		size = len(data)
+		// A scene being written grows its live file without a line in the
+		// log, so its size counts too.
+		entries, _, _ := activity.Parse(data)
+		for key := range readActivity(entries, s.alive).writing {
+			run, scene, _ := strings.Cut(key, "/")
+			if text, err := store.ReadRun(run, LivePath(scene)); err == nil {
+				live += len(text)
+			}
+		}
 	}
 	head, err := s.CanonHead(ctx, bookName)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%d-%s", size, shortRev(head)), nil
+	return fmt.Sprintf("%d-%d-%s", size, live, shortRev(head)), nil
 }

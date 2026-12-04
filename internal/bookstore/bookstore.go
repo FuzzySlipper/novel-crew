@@ -57,6 +57,8 @@ type Runs interface {
 	WriteRun(id, rel string, data []byte) error
 	// AppendRun appends to a file of a run.
 	AppendRun(id, rel string, data []byte) error
+	// RemoveRun removes a run file; a missing one is not an error.
+	RemoveRun(id, rel string) error
 	// RunPath is a run file's location, for people.
 	RunPath(id, rel string) string
 	// ListRuns returns the run IDs, oldest first.
@@ -234,6 +236,18 @@ func (d Dir) WriteRun(id, rel string, data []byte) error {
 		return fmt.Errorf("run %s: %w", id, err)
 	}
 	return writeAtomic(p, data)
+}
+
+// RemoveRun removes a run file, if it is there.
+func (d Dir) RemoveRun(id, rel string) error {
+	p, err := d.runFile(id, rel)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // AppendRun appends to a run file, creating it if need be.

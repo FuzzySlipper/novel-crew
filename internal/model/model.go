@@ -4,6 +4,7 @@
 package model
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -23,6 +24,9 @@ type Request struct {
 	Prompt   string
 	Model    string
 	Settings map[string]string
+	// Partial, when set, is told the answer so far as it arrives, by
+	// runners whose harness streams (claude, agy). Others never call it.
+	Partial func(sofar string)
 }
 
 // Usage is what one call cost. InputTokens counts every input token, cached
@@ -58,6 +62,8 @@ type Cmd struct {
 	// Dir is the working directory; runners use an empty one so no project
 	// context leaks into the call.
 	Dir string
+	// Lines, when set, is given each line of standard output as it comes.
+	Lines func(line []byte)
 }
 
 // Exec runs a process and returns its standard output.
@@ -70,7 +76,13 @@ func SystemExec(ctx context.Context, c Cmd) ([]byte, error) {
 	cmd.Dir = c.Dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	var out []byte
+	var err error
+	if c.Lines == nil {
+		out, err = cmd.Output()
+	} else {
+		out, err = streamLines(cmd, c.Lines)
+	}
 	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 2000 {
@@ -82,6 +94,31 @@ func SystemExec(ctx context.Context, c Cmd) ([]byte, error) {
 		return out, fmt.Errorf("%s: %w", c.Name, err)
 	}
 	return out, nil
+}
+
+// streamLines runs cmd, handing each line of its output to lines as it
+// comes, and returns the whole output.
+func streamLines(cmd *exec.Cmd, lines func([]byte)) ([]byte, error) {
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	r := bufio.NewReaderSize(pipe, 64*1024)
+	for {
+		line, rerr := r.ReadBytes('\n')
+		out.Write(line)
+		if len(bytes.TrimSpace(line)) > 0 {
+			lines(bytes.TrimSpace(line))
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	return out.Bytes(), cmd.Wait()
 }
 
 // withEmptyDir runs f in a fresh empty directory, removed afterwards.
@@ -132,8 +169,13 @@ func (c Claude) Run(ctx context.Context, req Request) (Response, error) {
 	if name == "" {
 		name = "claude"
 	}
-	args := []string{"-p", "--output-format", "json", "--system-prompt", req.System,
-		"--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"}
+	format := []string{"--output-format", "json"}
+	if req.Partial != nil {
+		format = []string{"--output-format", "stream-json", "--verbose", "--include-partial-messages"}
+	}
+	args := append([]string{"-p"}, format...)
+	args = append(args, "--system-prompt", req.System,
+		"--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands")
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
@@ -149,16 +191,65 @@ func (c Claude) Run(ctx context.Context, req Request) (Response, error) {
 			args = append(args, "--bare")
 		}
 	}
+	cmd := Cmd{Name: name, Args: args, Stdin: req.Prompt}
+	var result []byte
+	if req.Partial != nil {
+		var sofar strings.Builder
+		cmd.Lines = func(line []byte) {
+			var ev struct {
+				Type  string `json:"type"`
+				Event struct {
+					Type  string `json:"type"`
+					Delta struct {
+						Type string `json:"type"`
+						Text string `json:"text"`
+					} `json:"delta"`
+				} `json:"event"`
+			}
+			if json.Unmarshal(line, &ev) != nil {
+				return
+			}
+			switch {
+			case ev.Type == "stream_event" && ev.Event.Type == "content_block_delta" && ev.Event.Delta.Type == "text_delta":
+				sofar.WriteString(ev.Event.Delta.Text)
+				req.Partial(sofar.String())
+			case ev.Type == "result":
+				result = append([]byte(nil), line...)
+			}
+		}
+	}
 	var out []byte
 	err := withEmptyDir(func(dir string) error {
 		var err error
-		out, err = c.Exec(ctx, Cmd{Name: name, Args: args, Stdin: req.Prompt, Dir: dir})
+		cmd.Dir = dir
+		out, err = c.Exec(ctx, cmd)
 		return err
 	})
 	if err != nil {
 		return Response{}, err
 	}
+	if req.Partial != nil {
+		if result == nil {
+			result = lastResult(out)
+		}
+		out = result
+	}
 	return parseClaude(out)
+}
+
+// lastResult finds the result event in claude's stream-json output, for an
+// Exec that did not hand over its lines as they came.
+func lastResult(out []byte) []byte {
+	lines := bytes.Split(out, []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		var ev struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(lines[i]), &ev) == nil && ev.Type == "result" {
+			return lines[i]
+		}
+	}
+	return nil
 }
 
 func parseClaude(out []byte) (Response, error) {

@@ -362,6 +362,8 @@ type RunSceneView struct {
 	Polish         *check.PolishStats
 	Attempts       []string
 	Writer         string
+	// Live is the prose so far while the scene is being written.
+	Live string
 }
 
 // RunScene reads one scene of a run.
@@ -398,6 +400,11 @@ func (s *Service) RunScene(ctx context.Context, bookName, runID, scene string) (
 		return RunSceneView{}, err
 	} else if ok {
 		v.Written, v.Prose = true, string(data)
+	}
+	if !v.Written {
+		if data, ok, _ := read(LivePath(scene)); ok {
+			v.Live = LiveProse(string(data))
+		}
 	}
 	if data, ok, err := read("packets/" + scene + ".md"); err != nil {
 		return RunSceneView{}, err

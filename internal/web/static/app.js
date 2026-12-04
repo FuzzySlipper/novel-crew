@@ -36,10 +36,16 @@ if (liveURL && window.EventSource) {
     const res = await fetch(location.href, { headers: { "X-Novelist-Live": "1" } });
     if (!res.ok) return;
     const fresh = new DOMParser().parseFromString(await res.text(), "text/html");
+    const typing = document.activeElement && document.activeElement !== document.body && document.activeElement.matches("input, textarea, select");
     for (const part of document.querySelectorAll("[data-live-part][id]")) {
       if (part.contains(document.activeElement) && document.activeElement !== document.body) continue;
       const next = fresh.getElementById(part.id);
-      if (!next || next.innerHTML === part.innerHTML) continue;
+      // The page changed shape (a scene finished, say): draw it again whole.
+      if (!next) {
+        if (!typing) location.reload();
+        return;
+      }
+      if (next.innerHTML === part.innerHTML) continue;
       part.replaceWith(next);
       next.classList.add("updated");
     }

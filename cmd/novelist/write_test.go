@@ -45,6 +45,9 @@ func (f *fakeWriter) run(_ context.Context, req model.Request) (model.Response, 
 		return model.Response{Text: fmt.Sprintf(`<marks>[{"tic": "figure", "passage": "The closing lines of %s, where a gull called Wim lands."}]</marks>`, scene), Usage: usage}, nil
 	}
 	f.calls = append(f.calls, req)
+	if req.Partial != nil {
+		req.Partial("<prose>\nFirst paragraph of " + scene)
+	}
 	if f.during != nil {
 		f.during(scene)
 	}

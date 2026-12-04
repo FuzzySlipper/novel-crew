@@ -2,7 +2,7 @@
 {{$p := .}}{{$d := .Data}}{{$v := $d.View}}
 <h1><code>{{$v.Scene.ID}}</code> {{$v.Scene.Title}} <span class="dim">in run {{$v.Run}}</span></h1>
 <p class="dim">Writer {{$v.Writer}}{{if $v.Written}} · {{words $v.Prose}} words{{end}} · <a href="/b/{{$p.Book}}/compare/{{$v.Scene.ID}}?b={{$v.Run}}">compare with another run</a></p>
-{{if not $v.Written}}<p class="empty">This scene is not written in this run yet.</p>{{else}}
+{{if not $v.Written}}<section id="live" data-live-part>{{if $v.Live}}<p class="working-text">Being written now: {{words $v.Live}} words so far.</p><div class="prose live-prose">{{$v.Live}}</div>{{else}}<p class="empty">This scene is not written in this run yet.</p>{{end}}</section>{{else}}
 <div class="legend">
   <label><input type="checkbox" data-hide="f" checked> findings</label>
   <label><input type="checkbox" data-hide="inv" checked> inventions</label>

@@ -299,6 +299,11 @@ func runCells(store bookstore.Store, bookName string, r *pipelineRun, scene stri
 		}
 	case acts.writing[key]:
 		w.State, w.Says = CellWorking, "Being written now"
+		if data, ok := read(LivePath(scene)); ok {
+			if n := len(strings.Fields(LiveProse(string(data)))); n > 0 {
+				w.Says = fmt.Sprintf("Being written now: %d words so far", n)
+			}
+		}
 	case acts.failed[key] != "":
 		w.State, w.Says, w.Details = CellProblem, "Writing failed", []string{acts.failed[key]}
 	default:

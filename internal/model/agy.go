@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Agy runs Antigravity's `agy -p` in an empty directory with its terminal
@@ -47,10 +48,35 @@ func (a Agy) Run(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
+	cmd := Cmd{Name: name, Args: args, Stdin: string(msg) + "\n"}
+	if req.Partial != nil {
+		var sofar strings.Builder
+		step := -1
+		cmd.Lines = func(line []byte) {
+			var ev struct {
+				Event string `json:"event"`
+				Step  struct {
+					Index int    `json:"step_index"`
+					Type  string `json:"step_type"`
+					Delta string `json:"text_delta"`
+				} `json:"step_update"`
+			}
+			if json.Unmarshal(line, &ev) != nil || ev.Event != "step_update" || ev.Step.Type != "agent_response" || ev.Step.Delta == "" {
+				return
+			}
+			if ev.Step.Index != step { // a new response replaces the last
+				step = ev.Step.Index
+				sofar.Reset()
+			}
+			sofar.WriteString(ev.Step.Delta)
+			req.Partial(sofar.String())
+		}
+	}
 	var out []byte
 	err = withEmptyDir(func(dir string) error {
 		var err error
-		out, err = a.Exec(ctx, Cmd{Name: name, Args: args, Stdin: string(msg) + "\n", Dir: dir})
+		cmd.Dir = dir
+		out, err = a.Exec(ctx, cmd)
 		return err
 	})
 	if err != nil {

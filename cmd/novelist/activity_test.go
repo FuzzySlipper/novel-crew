@@ -187,3 +187,26 @@ func TestNotesCommand(t *testing.T) {
 		t.Errorf("activity: %v", events)
 	}
 }
+
+func TestLiveFileWhileWriting(t *testing.T) {
+	h := newHarness(t)
+	var during string
+	h.writer.during = func(scene string) {
+		if scene == "s02" {
+			data, err := os.ReadFile(filepath.Join(h.store, "runs", "20261126-1", "live", "s02.txt"))
+			if err != nil {
+				t.Errorf("no live file while writing: %v", err)
+			}
+			during = service.LiveProse(string(data))
+		}
+	}
+	if code, out, errOut := h.run("run", "salt-git", "--config", h.config(t, runConfig), "--scenes", "s01..s02"); code != exitOK {
+		t.Fatalf("code %d\n%s%s", code, out, errOut)
+	}
+	if during != "First paragraph of s02" {
+		t.Errorf("live prose = %q", during)
+	}
+	if _, err := os.Stat(filepath.Join(h.store, "runs", "20261126-1", "live", "s02.txt")); err == nil {
+		t.Error("the live file outlived the call")
+	}
+}
