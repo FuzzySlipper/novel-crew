@@ -9,7 +9,7 @@
 <thead><tr><th>Scene</th>{{range stages}}<th title="{{stageHelp .}}">{{stageName .}}</th>{{end}}<th>Next</th></tr></thead>
 <tbody>
 {{range $v.Rows}}<tr{{if .Stale}} class="stale-row"{{end}}>
-  <td class="scene"><span class="dim">{{if eq $.Order "story"}}{{if .Story}}{{.Story}}{{else}}–{{end}}{{else}}{{.Number}}{{end}}</span> <a href="/b/{{$book}}/packet/{{.Scene.ID}}?rev=HEAD">{{if .Scene.Title}}{{.Scene.Title}}{{else}}{{.Scene.ID}}{{end}}</a>{{if .POV}}<div class="dim small">{{.POV}}</div>{{end}}</td>
+  <td class="scene"><span class="dim">{{if eq $.Order "story"}}{{if .Story}}{{.Story}}{{else}}–{{end}}{{else}}{{.Number}}{{end}}</span> <a href="/b/{{$book}}/scene/{{.Scene.ID}}">{{if .Scene.Title}}{{.Scene.Title}}{{else}}{{.Scene.ID}}{{end}}</a>{{if .POV}}<div class="dim small">{{.POV}}</div>{{end}}</td>
   {{range .Cells}}<td class="cell c-{{.State}}">{{if .Says}}{{if .Link}}<a href="{{.Link}}">{{.Says}}</a>{{else}}{{.Says}}{{end}}{{end}}
     {{if .Details}}<details><summary class="small">why</summary><ul class="small">{{range .Details}}<li>{{.}}</li>{{end}}</ul></details>{{end}}</td>{{end}}
   <td class="next">{{.Status}}</td>

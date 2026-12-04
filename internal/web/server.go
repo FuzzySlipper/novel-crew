@@ -72,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /b/{book}", s.book)
 	mux.HandleFunc("GET /b/{book}/character/{id}", s.character)
+	mux.HandleFunc("GET /b/{book}/scene/{scene}", s.scene)
 	mux.HandleFunc("GET /b/{book}/packet/{scene}", s.packet)
 	mux.HandleFunc("GET /b/{book}/run/{run}", s.run)
 	mux.HandleFunc("GET /b/{book}/run/{run}/scene/{scene}", s.runScene)
@@ -242,6 +243,20 @@ func (s *Server) packet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "packet", page{Title: "Packet for " + scene, Book: book, Rev: rev(r), Crumbs: bookCrumbs(book, Crumb{Text: "packet " + scene}), Data: v})
+}
+
+func (s *Server) scene(w http.ResponseWriter, r *http.Request) {
+	svc := s.svc(w, r)
+	if svc == nil {
+		return
+	}
+	book, scene := r.PathValue("book"), r.PathValue("scene")
+	v, err := svc.SceneView(r.Context(), book, scene)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, "scene", page{Title: v.Scene.Title, Book: book, Live: true, Crumbs: bookCrumbs(book, Crumb{Text: v.Scene.Title}), Data: v})
 }
 
 type bookPage struct {

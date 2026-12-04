@@ -52,7 +52,7 @@
   <span class="who">{{.Actor}}</span>
   <span class="what">{{.Text}}</span>
   {{if .Run}}<a class="tag" href="/b/{{$book}}/run/{{.Run}}">run {{.Run}}</a>{{end}}
-  {{if and .Run .Scene}}<a class="tag" href="/b/{{$book}}/run/{{.Run}}/scene/{{.Scene}}">{{.Scene}}</a>{{end}}
+  {{if .Scene}}<a class="tag" href="/b/{{$book}}/scene/{{.Scene}}">{{.Scene}}</a>{{end}}
 </li>{{end}}
 {{with .Commit}}<li class="ev ev-commit">
   <time title="{{.Time}}">{{clock .Time}}</time>

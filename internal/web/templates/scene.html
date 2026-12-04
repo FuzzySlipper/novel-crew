@@ -1,0 +1,60 @@
+{{define "content"}}
+{{$p := .}}{{$v := .Data}}
+<div class="head"><h1><span class="dim">{{$v.Number}}.</span> {{$v.Scene.Title}}</h1>
+  <span class="small"><a href="/b/{{$p.Book}}/packet/{{$v.Scene.ID}}?rev=HEAD">the writer's brief</a> · <code class="dim">{{$v.Scene.ID}}</code></span></div>
+
+{{with $v.Row}}
+<section id="row" data-live-part>
+<p class="status-line"><strong>{{.Status}}</strong></p>
+<table class="board"><thead><tr>{{range stages}}<th title="{{stageHelp .}}">{{stageName .}}</th>{{end}}</tr></thead>
+<tbody><tr>{{range .Cells}}<td class="cell c-{{.State}}">{{if .Says}}{{if .Link}}<a href="{{.Link}}">{{.Says}}</a>{{else}}{{.Says}}{{end}}{{end}}
+  {{if .Details}}<ul class="small">{{range .Details}}<li>{{.}}</li>{{end}}</ul>{{end}}</td>{{end}}</tr></tbody></table>
+</section>
+{{end}}
+
+<div class="columns wide-left">
+<section>
+<h2>The plan</h2>
+<dl class="state">
+  <dt>Seen through</dt><dd>{{$v.Spec.POV}}</dd>
+  {{if $v.Spec.Place}}<dt>Where</dt><dd>{{$v.Spec.Place}}</dd>{{end}}
+  {{if or $v.Spec.Time $v.Spec.Period}}<dt>When</dt><dd>{{$v.Spec.Time}}{{if and $v.Spec.Time $v.Spec.Period}} · {{end}}{{$v.Spec.Period}}</dd>{{end}}
+  {{if $v.Spec.Present}}<dt>Who is there</dt><dd>{{join $v.Spec.Present ", "}}</dd>{{end}}
+  {{if $v.Spec.Shows}}<dt>Shows</dt><dd>{{join $v.Spec.Shows "; "}}</dd>{{end}}
+  {{if $v.Spec.Recalls}}<dt>Remembers</dt><dd>{{join $v.Spec.Recalls "; "}}</dd>{{end}}
+  {{if $v.Spec.Changes}}<dt>What changes</dt><dd><ul class="changes">{{range $v.Spec.Changes}}<li>{{.}}</li>{{end}}</ul></dd>{{end}}
+  {{if $v.Spec.Register}}<dt>Register</dt><dd>{{$v.Spec.Register}}</dd>{{end}}
+  {{if $v.Spec.Length}}<dt>Length</dt><dd>{{$v.Spec.Length}}</dd>{{end}}
+  {{if $v.Spec.Latitude}}<dt>The writer may vary</dt><dd>{{join $v.Spec.Latitude "; "}}</dd>{{end}}
+</dl>
+{{if $v.Spec.Body}}<pre class="body">{{$v.Spec.Body}}</pre>{{end}}
+<p class="small dim">The brief reads {{len $v.Inputs}} pages of the plan: {{range $i, $in := $v.Inputs}}{{if $i}}, {{end}}{{$in.Title}}{{end}}.</p>
+</section>
+
+<section id="history" data-live-part>
+<h2>History</h2>
+<p class="small dim">Newest first: changes to the pages the brief reads, and every run that wrote the scene.</p>
+<ol class="timeline">
+{{range $v.History}}
+{{with .Commit}}<li class="h-commit">
+  <div><time>{{clock .Time}}</time> <strong>{{.Author}}</strong> changed the plan: {{.Subject}}</div>
+  <div class="small">{{range $i, $pg := .Pages}}{{if $i}}, {{end}}{{if $pg.Title}}{{$pg.Title}}{{else}}<span class="dim">{{$pg.Path}}</span>{{end}}{{end}}{{with .Delta}} · <span class="tag lint">{{.}}</span>{{end}}</div>
+</li>{{end}}
+{{if .Fixes}}<li class="h-fix small">This was the canon fix for: <ul>{{range .Fixes}}<li>{{.}}</li>{{end}}</ul></li>{{end}}
+{{with .Run}}<li class="h-run">
+  <div><time>{{clock .Created}}</time> <a href="/b/{{$p.Book}}/run/{{.Run}}">Run {{.Run}}</a> <span class="dim">{{.Writer}} · plan at <code>{{short .Canon}}</code></span></div>
+  {{if .Written}}
+  <div><a href="/b/{{$p.Book}}/run/{{.Run}}/scene/{{$v.Scene.ID}}">{{.Words}} words</a>{{if .Errors}} · <span class="problem">{{.Errors}} error(s)</span>{{end}}{{if .Warnings}} · {{.Warnings}} warning(s){{end}}</div>
+  <blockquote class="opening">{{.Opening}}</blockquote>
+  {{if .Inventions}}<ul class="inventions small">{{range .Inventions}}<li>
+    <strong>{{.ID}}</strong> {{.What}}
+    {{if .Verdict.Verdict}}<span class="tag v-{{.Verdict.Verdict}}">{{verdictWords .Verdict.Verdict}}{{if .Verdict.By}} · {{.Verdict.By}}{{end}}</span>{{else}}<span class="tag untriaged">no verdict yet</span>{{end}}
+    {{if .Returned}}<span class="problem">came back after its fix ({{.Returned}})</span>{{end}}
+  </li>{{end}}</ul>{{else}}<p class="small good">No inventions.</p>{{end}}
+  {{else}}<div class="dim">Not written in this run.</div>{{end}}
+</li>{{end}}
+{{else}}<li class="dim">Nothing yet: no run has written this scene, and canon keeps no history of it.</li>{{end}}
+</ol>
+</section>
+</div>
+{{end}}

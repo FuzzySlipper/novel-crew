@@ -31,6 +31,12 @@ var funcs = template.FuncMap{
 		return m
 	},
 	"clock":   clock,
+	"verdictWords": func(v string) string {
+		if w, ok := map[string]string{"latitude": "allowed", "canon_fix": "fixed in the plan", "packet": "the brief left it out", "prompt": "the writer's instructions"}[v]; ok {
+			return w
+		}
+		return v
+	},
 	"stages":  func() []string { return service.Stages },
 	"stageName": func(st string) string {
 		return map[string]string{"plan": "Plan", "packet": "Brief", "written": "Written", "checked": "Checked", "triaged": "Verdicts", "settled": "Settled"}[st]
