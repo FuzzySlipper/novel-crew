@@ -27,6 +27,7 @@ type harness struct {
 	out    *bytes.Buffer
 	err    *bytes.Buffer
 	writer *fakeWriter
+	vars   map[string]string // environment variables besides NOVELIST_CONFIG
 }
 
 func newHarness(t *testing.T) *harness {
@@ -50,7 +51,7 @@ func newHarness(t *testing.T) *harness {
 			if k == "NOVELIST_CONFIG" {
 				return path
 			}
-			return ""
+			return h.vars[k]
 		},
 		stdout: h.out, stderr: h.err, readFile: os.ReadFile,
 		deps: service.Deps{

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	"novel-crew/internal/bookstore"
@@ -69,5 +71,34 @@ func TestRuns(t *testing.T) {
 	}
 	if _, err := d.CreateRun("Nov26", func(string) []byte { return nil }); err == nil {
 		t.Error("a bad date should fail")
+	}
+}
+
+func TestAppendFileFromManyWriters(t *testing.T) {
+	d := bookstore.Dir{Root: t.TempDir()}
+	line := strings.Repeat("x", 9000) + "\n" // longer than a pipe buffer
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := d.AppendFile("activity.jsonl", []byte(line)); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	data, err := d.ReadFile("activity.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != strings.Repeat(line, 20) {
+		t.Error("appends interleaved")
+	}
+	if _, err := d.ReadFile("runs/20261126-1/run.yml"); err == nil {
+		t.Error("book files must not reach into runs")
+	}
+	if names, err := d.ListFiles("notes"); err != nil || names != nil {
+		t.Errorf("missing dir: %v %v", names, err)
 	}
 }

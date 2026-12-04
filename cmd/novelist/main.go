@@ -19,6 +19,7 @@ import (
 
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
+	"novel-crew/internal/activity"
 	"novel-crew/internal/config"
 	"novel-crew/internal/diag"
 	"novel-crew/internal/service"
@@ -42,7 +43,6 @@ const usage = `usage: novelist COMMAND ...
           make a run from a run config: compile its scenes, then write them
   write   BOOK RUN [--scenes RANGE] [--format text|json]
           write a run's scenes that are not written yet, in reading order
-
   check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE] [--format text|json]
           run checkers over a run's written scenes (default: all it has)
   report  BOOK RUN [--against RUN] [--format markdown|json]
@@ -54,6 +54,11 @@ BOOK names a book in the configuration ($NOVELIST_CONFIG, else
 ~/.config/novelist/books.yml). --canon defaults to the canon repository's HEAD;
 --worktree reads its working tree instead (lint and state only). RANGE is a
 comma-separated list of scene IDs and ranges in reading order: s01,s03..s07.
+
+Commands that do work record it in the book store's activity.jsonl, where
+the pages show it. Set $NOVELIST_ACTOR to who is running them (an agent's
+seat, such as novel-salt-ledger.planner); without it they are recorded as
+the command line's.
 
 Exit codes: 0 ran, 1 a lint finding at or above --fail-on, or compile refused
 the canon or failed a scene, 2 usage error, 3 the configuration or canon could
@@ -75,8 +80,14 @@ func main() {
 	defer stop()
 	os.Exit(run(ctx, os.Args[1:], env{
 		getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, readFile: os.ReadFile,
-		deps: service.Deps{Canon: service.GitCanon, Books: service.DirBookStore, Runners: service.HarnessRunners, Clock: time.Now},
+		deps: service.Deps{Canon: service.GitCanon, Books: service.DirBookStore, Runners: service.HarnessRunners, Clock: time.Now,
+			Host: hostname(), PID: os.Getpid()},
 	}))
+}
+
+func hostname() string {
+	h, _ := os.Hostname()
+	return h
 }
 
 // env is what the command needs from outside: the environment, output,
@@ -176,7 +187,9 @@ func (e env) service() (*service.Service, int) {
 		fmt.Fprintln(e.stderr, "novelist:", err)
 		return nil, exitRead
 	}
-	return service.New(cfg, e.deps), exitOK
+	deps := e.deps
+	deps.Actor = strings.TrimSpace(e.getenv("NOVELIST_ACTOR"))
+	return service.New(cfg, deps), exitOK
 }
 
 // DefaultListen is where novelist serve listens: every interface, so the
@@ -220,7 +233,9 @@ func (e env) serve(ctx context.Context, args []string) int {
 		if err != nil {
 			return nil, err
 		}
-		return service.New(cfg, e.deps), nil
+		deps := e.deps
+		deps.Actor = activity.Pages
+		return service.New(cfg, deps), nil
 	}, log.New(e.stderr, "novelist serve: ", log.LstdFlags), jobs)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "novelist serve:", err)

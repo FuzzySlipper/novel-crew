@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/config"
@@ -66,8 +67,38 @@ func (s *Service) Compile(ctx context.Context, bookName, rev, rangeSpec string) 
 	if rev == canon.Worktree {
 		return CompileReport{}, &UsageError{"compile pins a canon commit and cannot read the working tree; commit the canon first"}
 	}
+	book, err := s.storeOf(bookName)
+	if err != nil {
+		return CompileReport{}, err
+	}
+	ctx, op, owned := s.begin(ctx, book, "compile", "", "compiling packets")
 	c, err := s.compile(ctx, bookName, rev, rangeSpec)
-	return c.report, err
+	failure := ""
+	if err == nil {
+		op.say(compiledEntry(c.report))
+		if c.report.Failed() {
+			failure = "some scenes did not compile"
+		}
+	}
+	return c.report, op.end(ctx, owned, "", err, failure)
+}
+
+// compiledEntry says what a compile did.
+func compiledEntry(r CompileReport) activity.Entry {
+	if len(r.LintErrors) > 0 {
+		return activity.Entry{Event: activity.Compiled, Text: fmt.Sprintf("Nothing compiled: the canon at %s has %d lint errors", shortRev(r.Canon), len(r.LintErrors))}
+	}
+	failed := 0
+	for _, sc := range r.Scenes {
+		if sc.Status == Failed {
+			failed++
+		}
+	}
+	text := fmt.Sprintf("Compiled %d scenes at canon %s", len(r.Scenes)-failed, shortRev(r.Canon))
+	if failed > 0 {
+		text += fmt.Sprintf("; %d failed", failed)
+	}
+	return activity.Entry{Event: activity.Compiled, Text: text}
 }
 
 // compiled is a compile's report, with the canon and the packets it built.

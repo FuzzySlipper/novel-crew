@@ -54,6 +54,13 @@ type Deps struct {
 	Books   BookStoreOpener
 	Runners RunnerFactory
 	Clock   func() time.Time
+	// Actor is who the activity log says did the work: $NOVELIST_ACTOR for
+	// the command, empty for "command line".
+	Actor string
+	// Host and PID identify the process, so the pages can tell an
+	// operation still running from one whose process is gone.
+	Host string
+	PID  int
 }
 
 // Service runs novelist's commands against configured books.

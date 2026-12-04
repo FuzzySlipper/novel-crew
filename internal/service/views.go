@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/check"
 	"novel-crew/internal/diag"
@@ -515,14 +516,17 @@ func (s *Service) SaveTriage(ctx context.Context, bookName, runID, scene string,
 		}
 		data = out
 	}
+	ctx, op, owned := s.begin(ctx, book, "triage", runID, "triaging "+scene+" of run "+runID)
 	if err := store.WriteRun(runID, "triage/"+scene+".yml", data); err != nil {
-		return nil, err
+		return nil, op.end(ctx, owned, runID, err, "")
 	}
 	cfg, err := readRun(store, bookName, runID)
 	if err != nil {
-		return nil, err
+		return nil, op.end(ctx, owned, runID, err, "")
 	}
-	return triage.Check(clean, v.Inventions, v.Latitude, s.descends(ctx, bookName, cfg.Canon.Commit)), nil
+	op.say(activity.Entry{Event: activity.Triaged, Run: runID, Scene: scene,
+		Text: fmt.Sprintf("Triaged %s: %d of %d inventions have a verdict", scene, len(clean), len(v.Inventions))})
+	return triage.Check(clean, v.Inventions, v.Latitude, s.descends(ctx, bookName, cfg.Canon.Commit)), op.end(ctx, owned, runID, nil, "")
 }
 
 func invNumber(id string) int {

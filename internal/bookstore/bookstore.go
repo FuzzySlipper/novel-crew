@@ -1,5 +1,6 @@
 // Package bookstore keeps a book's built artefacts outside this repository:
-// the packet cache and the runs.
+// the packet cache, the runs, and the book's own files (its activity log,
+// notes and lint results).
 package bookstore
 
 import (
@@ -62,10 +63,29 @@ type Runs interface {
 	ListRuns() ([]string, error)
 }
 
+// Files holds a book's own files, outside the packet cache and runs: the
+// activity log, notes for agents, lint results per canon commit.
+type Files interface {
+	// ReadFile reads a book file; a missing file's error satisfies
+	// errors.Is(err, os.ErrNotExist).
+	ReadFile(rel string) ([]byte, error)
+	// WriteFile replaces a book file atomically.
+	WriteFile(rel string, data []byte) error
+	// AppendFile appends to a book file under an exclusive lock, so writers
+	// in different processes never interleave.
+	AppendFile(rel string, data []byte) error
+	// ListFiles returns the names of the files in a book directory, sorted;
+	// none when it does not exist.
+	ListFiles(dir string) ([]string, error)
+	// FilePath is a book file's location, for people.
+	FilePath(rel string) string
+}
+
 // Store is a book's whole store.
 type Store interface {
 	Packets
 	Runs
+	Files
 }
 
 // Dir is a book store on disk:
@@ -234,4 +254,90 @@ func (d Dir) AppendRun(id, rel string, data []byte) error {
 		return err
 	}
 	return f.Close()
+}
+
+func (d Dir) bookFile(rel string) (string, error) {
+	clean := filepath.Clean(filepath.FromSlash(rel))
+	if rel == "" || filepath.IsAbs(clean) || clean == "." || strings.HasPrefix(clean, "..") {
+		return "", fmt.Errorf("bad book file path %q", rel)
+	}
+	first := strings.Split(filepath.ToSlash(clean), "/")[0]
+	if first == "runs" || first == "packets" {
+		return "", fmt.Errorf("%s is not a book file: runs and packets have their own methods", rel)
+	}
+	return filepath.Join(d.Root, clean), nil
+}
+
+// FilePath is a book file's location.
+func (d Dir) FilePath(rel string) string {
+	p, err := d.bookFile(rel)
+	if err != nil {
+		return d.Root
+	}
+	return p
+}
+
+// ReadFile reads a book file.
+func (d Dir) ReadFile(rel string) ([]byte, error) {
+	p, err := d.bookFile(rel)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(p)
+}
+
+// WriteFile replaces a book file atomically.
+func (d Dir) WriteFile(rel string, data []byte) error {
+	p, err := d.bookFile(rel)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(p, data)
+}
+
+// AppendFile appends to a book file under an exclusive lock.
+func (d Dir) AppendFile(rel string, data []byte) error {
+	p, err := d.bookFile(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := lock(f); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// ListFiles returns the file names in a book directory.
+func (d Dir) ListFiles(dir string) ([]string, error) {
+	p, err := d.bookFile(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	return names, nil
 }

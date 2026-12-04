@@ -15,8 +15,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/bookstore"
 	"novel-crew/internal/check"
+	"novel-crew/internal/config"
 	"novel-crew/internal/model"
 	"novel-crew/internal/runconfig"
 	"novel-crew/internal/writer"
@@ -134,6 +136,16 @@ func (s *Service) Check(ctx context.Context, bookName, runID string, names []str
 	if err != nil {
 		return CheckReport{}, err
 	}
+	ctx, op, owned := s.begin(ctx, book, "check", runID, "checking run "+runID)
+	r, err := s.check(ctx, op, book, bookName, runID, names, rangeSpec, rolesData)
+	failure := ""
+	if r.Failed() {
+		failure = "a checker failed"
+	}
+	return r, op.end(ctx, owned, runID, err, failure)
+}
+
+func (s *Service) check(ctx context.Context, op *operation, book config.Book, bookName, runID string, names []string, rangeSpec string, rolesData []byte) (CheckReport, error) {
 	store := s.deps.Books(book)
 	cfg, err := readRun(store, bookName, runID)
 	if err != nil {
@@ -238,7 +250,7 @@ func (s *Service) Check(ctx context.Context, bookName, runID string, names []str
 			tasks = append(tasks, task{sc, n})
 		}
 	}
-	s.note(Event{Run: runID, Text: fmt.Sprintf("checking %d scenes with %s", len(scenes), strings.Join(names, ", "))})
+	op.say(activity.Entry{Event: activity.Checking, Run: runID, Text: fmt.Sprintf("Checking %d scenes with %s", len(scenes), strings.Join(names, ", "))})
 	outcomes := make([]outcome, len(tasks))
 	var mu sync.Mutex // serialises usage.jsonl appends
 	sem := make(chan struct{}, checkParallel)
@@ -251,11 +263,20 @@ func (s *Service) Check(ctx context.Context, bookName, runID string, names []str
 			defer func() { <-sem }()
 			o := outcome{task: t}
 			defer func() {
-				text := fmt.Sprintf("%s %s: %d findings", t.scene.ID, t.checker, len(o.findings))
+				e := activity.Entry{Event: activity.Checked, Run: runID, Scene: t.scene.ID, Checker: t.checker, Cost: activity.Cost(o.cost)}
 				if o.err != nil {
-					text = fmt.Sprintf("%s %s failed: %v", t.scene.ID, t.checker, o.err)
+					e.Text = fmt.Sprintf("The %s check of %s failed: %v", t.checker, t.scene.ID, o.err)
+				} else {
+					kept := 0
+					for _, f := range o.findings {
+						if !f.Dropped {
+							kept++
+						}
+					}
+					e.Findings = activity.Int(kept)
+					e.Text = fmt.Sprintf("Checked %s for %s: %d findings", t.scene.ID, t.checker, kept)
 				}
-				s.note(Event{Run: runID, Scene: t.scene.ID, Text: text})
+				op.say(e)
 			}()
 			if ctx.Err() != nil {
 				o.err = ctx.Err()

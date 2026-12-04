@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/bookstore"
+	"novel-crew/internal/config"
 	"novel-crew/internal/model"
 	"novel-crew/internal/packet"
 	"novel-crew/internal/runconfig"
@@ -82,6 +84,28 @@ type usageLine struct {
 // scenes, records run.yml, then writes every scene in reading order.
 // rangeSpec, when set, replaces the config's scenes.
 func (s *Service) Run(ctx context.Context, bookName string, configData []byte, rangeSpec string) (RunReport, error) {
+	book, err := s.storeOf(bookName)
+	if err != nil {
+		return RunReport{}, err
+	}
+	ctx, op, owned := s.begin(ctx, book, "run", "", "making a run")
+	r, err := s.run(ctx, op, bookName, configData, rangeSpec)
+	run, failure := "", ""
+	if r.Write != nil {
+		run = r.Write.Run
+	}
+	switch {
+	case r.Compile.Failed():
+		failure = "the scenes did not compile"
+	case r.Write != nil && r.Write.Failed():
+		failure = r.Write.Stopped
+	case r.Check != nil && r.Check.Failed():
+		failure = "a checker failed"
+	}
+	return r, op.end(ctx, owned, run, err, failure)
+}
+
+func (s *Service) run(ctx context.Context, op *operation, bookName string, configData []byte, rangeSpec string) (RunReport, error) {
 	cfg, err := runconfig.Parse(configData)
 	if err != nil {
 		return RunReport{}, &UsageError{fmt.Sprintf("run config: %v", err)}
@@ -118,6 +142,7 @@ func (s *Service) Run(ctx context.Context, bookName string, configData []byte, r
 		return RunReport{}, err
 	}
 	report := RunReport{Compile: c.report}
+	op.say(compiledEntry(c.report))
 	if c.report.Failed() {
 		return report, nil
 	}
@@ -138,7 +163,7 @@ func (s *Service) Run(ctx context.Context, bookName string, configData []byte, r
 	if err != nil {
 		return report, err
 	}
-	s.note(Event{Run: id, Text: fmt.Sprintf("made run %s: %d scenes at canon %s, writer %s %s", id, len(cfg.Scenes), shortRev(cfg.Canon.Commit), cfg.Roles.Writer.Runner, cfg.Roles.Writer.Model)})
+	op.say(activity.Entry{Event: activity.RunMade, Run: id, Text: fmt.Sprintf("Made run %s: %d scenes at canon %s, written by %s %s", id, len(cfg.Scenes), shortRev(cfg.Canon.Commit), cfg.Roles.Writer.Runner, cfg.Roles.Writer.Model)})
 	w, err := s.Write(ctx, bookName, id, "")
 	report.Write = &w
 	if err != nil || w.Failed() {
@@ -157,6 +182,12 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 	if err != nil {
 		return WriteReport{}, err
 	}
+	ctx, op, owned := s.begin(ctx, book, "write", runID, "writing run "+runID)
+	r, err := s.write(ctx, op, book, bookName, runID, rangeSpec)
+	return r, op.end(ctx, owned, runID, err, r.Stopped)
+}
+
+func (s *Service) write(ctx context.Context, op *operation, book config.Book, bookName, runID, rangeSpec string) (WriteReport, error) {
 	store := s.deps.Books(book)
 	cfg, err := readRun(store, bookName, runID)
 	if err != nil {
@@ -205,23 +236,21 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 	for i := 1; i < len(order); i++ {
 		previous[order[i]] = order[i-1]
 	}
-	w := sceneWriter{s: s, store: store, cfg: cfg, runner: runner, system: system}
+	w := sceneWriter{s: s, op: op, store: store, cfg: cfg, runner: runner, system: system}
 	allCosts := true
 	var total float64
 	for _, scene := range targets {
 		if ctx.Err() != nil {
-			report.Stopped = "cancelled before " + scene
-			s.note(Event{Run: runID, Text: report.Stopped})
+			report.Stopped = "stopped before " + scene
 			break
 		}
 		result := WriteResult{Scene: scene}
 		if _, err := store.ReadRun(runID, "prose/"+scene+".md"); err == nil {
 			result.Status = Skipped
 			report.Scenes = append(report.Scenes, result)
-			s.note(Event{Run: runID, Scene: scene, Text: scene + " is already written"})
 			continue
 		}
-		s.note(Event{Run: runID, Scene: scene, Text: "writing " + scene})
+		op.say(activity.Entry{Event: activity.Writing, Run: runID, Scene: scene, Text: "Writing " + scene})
 		tail, err := w.tail(scene, previous[scene], inRun)
 		if err == nil {
 			err = w.write(ctx, scene, packet.Body(c.packets[scene].Text), tail, &result)
@@ -236,10 +265,11 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 			result.Status, result.Error = Failed, err.Error()
 			report.Scenes[len(report.Scenes)-1] = result
 			report.Stopped = fmt.Sprintf("%s failed, so the scenes after it were not written: %v", scene, err)
-			s.note(Event{Run: runID, Scene: scene, Text: report.Stopped})
 			break
 		}
-		s.note(Event{Run: runID, Scene: scene, Text: fmt.Sprintf("%s written: %d words, %d inventions, %d attempt(s), %s", scene, result.Words, result.Inventions, result.Attempts, costText(result.CostUSD))})
+		op.say(activity.Entry{Event: activity.Written, Run: runID, Scene: scene,
+			Text:  fmt.Sprintf("Wrote %s: %d words, %d inventions (%s)", scene, result.Words, result.Inventions, costText(result.CostUSD)),
+			Words: activity.Int(result.Words), Inventions: activity.Int(result.Inventions), Cost: activity.Cost(result.CostUSD)})
 	}
 	if allCosts {
 		report.CostUSD = &total
@@ -249,6 +279,7 @@ func (s *Service) Write(ctx context.Context, bookName, runID, rangeSpec string) 
 
 type sceneWriter struct {
 	s      *Service
+	op     *operation
 	store  bookstore.Store
 	cfg    runconfig.Config
 	runner model.Runner
@@ -324,7 +355,7 @@ func (w sceneWriter) write(ctx context.Context, scene, body string, tail writer.
 		out, problems := writer.Parse(resp.Text)
 		if problems != nil {
 			if attempt == 1 {
-				w.s.note(Event{Run: id, Scene: scene, Text: scene + ": the answer was unusable (" + strings.Join(problems, "; ") + "), asking once more"})
+				w.op.say(activity.Entry{Event: activity.Retrying, Run: id, Scene: scene, Text: "The answer for " + scene + " could not be used (" + strings.Join(problems, "; ") + "), so asking once more"})
 			}
 			if attempt == 2 {
 				return fmt.Errorf("the answer was unusable twice: %s", strings.Join(problems, "; "))

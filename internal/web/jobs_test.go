@@ -64,7 +64,7 @@ func TestBakeOffJob(t *testing.T) {
 		lines = append(lines, l.Text)
 	}
 	log := strings.Join(lines, "\n")
-	for _, want := range []string{"starting a run with codex · gpt-6.1-terra", "made run 20261126-3", "writing s01", "s01 written: 15 words, 1 inventions", "checking 2 scenes with length, polish, spec, continuity", "s02 spec: 1 findings", "report.md written for run 20261126-4", "done"} {
+	for _, want := range []string{"starting a run with codex · gpt-6.1-terra", "Made run 20261126-3", "Writing s01", "Wrote s01: 15 words, 1 inventions", "Checking 2 scenes with length, polish, spec, continuity", "Checked s02 for spec: 1 findings", "report.md written for run 20261126-4", "done"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
 		}
@@ -138,7 +138,7 @@ func TestWriteAndCheckButtons(t *testing.T) {
 	os.Remove(filepath.Join(store, "runs", "20261126-3", "prose", "s02.md"))
 	resp := postForm(t, ts, "/b/salt/run/20261126-3/write", nil)
 	jobs.Wait()
-	if j := status(t, ts, resp.Header.Get("Location")); j.State != Done || !strings.Contains(j.Lines[0].Text, "s01 is already written") {
+	if j := status(t, ts, resp.Header.Get("Location")); j.State != Done || !strings.Contains(j.Lines[0].Text, "Writing s02") {
 		t.Errorf("write job = %+v", j)
 	}
 	if _, err := os.Stat(filepath.Join(store, "runs", "20261126-3", "prose", "s02.md")); err != nil {

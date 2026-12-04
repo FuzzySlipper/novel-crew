@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"novel-crew/internal/activity"
 	"novel-crew/internal/canon"
 	"novel-crew/internal/check"
 	"novel-crew/internal/report"
@@ -30,6 +31,23 @@ type ReportResult struct {
 // Report counts a run, compares it with another when against is set, and
 // writes report.md into the run.
 func (s *Service) Report(ctx context.Context, bookName, runID, against string) (ReportResult, error) {
+	book, err := s.storeOf(bookName)
+	if err != nil {
+		return ReportResult{}, err
+	}
+	ctx, op, owned := s.begin(ctx, book, "report", runID, "reporting on run "+runID)
+	res, err := s.report(ctx, bookName, runID, against)
+	if err == nil {
+		text := "Wrote the report for run " + runID
+		if against != "" {
+			text += ", compared with run " + against
+		}
+		op.say(activity.Entry{Event: activity.Reported, Run: runID, Text: text})
+	}
+	return res, op.end(ctx, owned, runID, err, "")
+}
+
+func (s *Service) report(ctx context.Context, bookName, runID, against string) (ReportResult, error) {
 	r, err := s.build(ctx, bookName, runID)
 	if err != nil {
 		return ReportResult{}, err
