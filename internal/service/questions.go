@@ -125,6 +125,18 @@ func (r Round) Waiting() int {
 	return n
 }
 
+// fillSections puts a question without a section in the section of the
+// question before it, as a round written section by section means.
+func (r *Round) fillSections() {
+	section := ""
+	for i := range r.Questions {
+		if r.Questions[i].Section == "" {
+			r.Questions[i].Section = section
+		}
+		section = r.Questions[i].Section
+	}
+}
+
 // Sections lists a round's sections in the order they first appear; a
 // round without them has none.
 func (r Round) Sections() []string {
@@ -278,6 +290,7 @@ func (s *Service) ask(ctx context.Context, bookName string, spec RoundSpec, inte
 			next = k + 1
 		}
 	}
+	r.fillSections()
 	r.ID = "r" + strconv.Itoa(next)
 	for i := range r.Questions {
 		r.Questions[i].ID = fmt.Sprintf("%s-%d", r.ID, i+1)
@@ -339,6 +352,7 @@ func (s *Service) Round(bookName, id string) (Round, error) {
 	if err := yaml.Unmarshal(data, &r); err != nil {
 		return Round{}, fmt.Errorf("round %s: %w", id, err)
 	}
+	r.fillSections()
 	return r, nil
 }
 

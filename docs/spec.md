@@ -1074,7 +1074,8 @@ novelist questions BOOK involvement [hands-off|milestones|together]         read
 it ends when the round is answered, or when the timeout passes, with exit
 status 4. A round file `ask --file` reads has `title`, `why` and
 `questions`, each with `text` and optionally `section`, `help`, `kind`,
-`options`, `required` and `on`; a field it does not know is refused. A
+`options`, `required` and `on`; a field it does not know is refused, and
+a question without a `section` belongs to the section of the one before it. A
 question `--on` a page that is a scene is recorded as on the scene, so the
 scene's page can find it. The activity log records `asked`, `answered`
 and `answer-used`, and the book page says how many questions wait for an

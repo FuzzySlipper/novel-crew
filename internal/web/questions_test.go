@@ -216,3 +216,16 @@ func TestInvolvement(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionsWithoutASectionFollowTheOneBefore(t *testing.T) {
+	f := setupWith(t, fake)
+	spec := service.RoundSpec{Title: "Cast", Questions: []service.QuestionSpec{
+		{Section: "People", Text: "Is this the right cast?"}, {Text: "Who works magic?"},
+		{Section: "Places", Text: "Anything to add?"}, {Text: "Anything for his past?"},
+	}}
+	if _, err := f.svc.Ask(context.Background(), "salt", spec); err != nil {
+		t.Fatal(err)
+	}
+	get(t, f.ts, "/b/salt/questions/r1?section=People", 200, "Is this the right cast?", "Who works magic?")
+	get(t, f.ts, "/b/salt/questions/r1?section=Places", 200, "Anything to add?", "Anything for his past?")
+}
