@@ -61,6 +61,8 @@ const usage = `usage: novelist COMMAND ...
   questions BOOK involvement [hands-off | milestones | together]
           how much people want to be asked, and what that asks of agents;
           follow it when deciding whether to ask
+  guide   ROLE
+          the guide an agent session in that role follows: planner
   stop    BOOK RUN [--format text|json]
           ask a run's work, in any process, to stop before its next model call
 
@@ -141,6 +143,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.check(ctx, args[1:])
 	case cmd == "notes":
 		return e.notes(ctx, args[1:])
+	case cmd == "guide":
+		return e.guide(args[1:])
 	case cmd == "questions":
 		return e.questions(ctx, args[1:])
 	case cmd == "stop":

@@ -795,6 +795,16 @@ change to crew-services, and no novel concept enters the fabric.
   arguments are threads there; settled decisions are `decision` posts that
   name the canon commit, and the canon commit names the post.
 
+Each seat's session follows a guide kept with the prompts and printed by
+`novelist guide ROLE`; like a prompt, a guide is versioned and not edited
+once used. `prompts/planner/v1.md` is the planner's: how to start a session
+(set `NOVELIST_ACTOR`, read `novelist questions` and its involvement level,
+open notes and lint), the order of work from the interview's answers to
+compiled briefs (premise, style, world, cast, places, arcs, timeline and
+scenes, outline), when to ask, committing with trails and using each answer
+and note, and what a planner never does. The other seats get guides when
+they are needed; until then the planner holds their pages too.
+
 Who decides what: the planner seat may change plot and scenes, the editor
 seat may change style and budgets, and Patch decides anything that changes
 the book's premise, ending or main characters' fates. Seats propose those as
@@ -817,6 +827,7 @@ novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
 novelist route   BOOK RUN                             send findings to owning seats
 novelist notes   BOOK [take|close NOTE …]              read and answer notes left on the pages
 novelist stop    BOOK RUN                             ask a run to stop before its next model call
+novelist guide   ROLE                                 the guide an agent session in that role follows
 novelist questions BOOK [ask|wait|use|interview …]     ask a person questions and read the answers
 novelist lint    BOOK                                  canon checks: references, order, changes against derived state
 ```
@@ -1319,6 +1330,7 @@ second, crew integration only once the method holds.
 | 5. Calibration | Not code: the hand-built novella canon, then three cheap runs with triage between them. | The novella canon itself, written with planner sessions, in its own repository (`novelist new` makes it). It will be the builder story from Patch's earlier novel tool: its premise and style guide, outside this repository, answer the interview's first round (Patch, 2026-12-04). | Next. |
 | 6. Observable pipeline | The web pages turned from a control panel into a view of the work: the activity log written by every command, with `$NOVELIST_ACTOR`; canon commits in the feed with lint changes; the pipeline board with code-decided stages and out-of-date packets; scene history; notes for agents and `novelist notes`; stopping by file and `novelist stop`; live writing for runners that stream; plain-language pages and the story chart; the jobs removed. Built in that order, each part useful on its own. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
 | 7. Questions and the interview | Rounds of questions from agents to a person, answered on the pages; `novelist questions`; the fixed first-round interview in `prompts/interview/`, asked by `novelist new --interview`; the book page leading with waiting questions; the involvement level and its guidance for agents. | Approval of this design (given 2026-12-04). | Done, 2026-12-04. |
+| 8. Planner guide | `prompts/planner/v1.md` and `novelist guide`, so a planner session can take a book from the interview to a canon ready for its first run. | Nothing. | Done, 2026-12-09. |
 
 Phase 6 needs nothing from phase 5 and can be built while the novella canon
 is drafted, which gives it real work to show.

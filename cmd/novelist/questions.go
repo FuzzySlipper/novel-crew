@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"novel-crew/internal/service"
+	"novel-crew/prompts"
 )
 
 // exitWaiting is wait's status when its timeout passes before the round is
@@ -210,4 +211,23 @@ func printInvolvement(w io.Writer, inv service.Involvement) {
 	}
 	fmt.Fprintf(w, "involvement  %s: %s (%s)\n", inv.Name, inv.Label, who)
 	fmt.Fprintf(w, "  for agents: %s\n", inv.Guidance)
+}
+
+// guide prints the guide for an agent session's role.
+func (e env) guide(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(e.stderr, "novelist guide: want ROLE (planner)")
+		return exitUsage
+	}
+	name, ok := prompts.Guides[args[0]]
+	if !ok {
+		fmt.Fprintf(e.stderr, "novelist guide: no guide for %q; there is one for planner\n", args[0])
+		return exitUsage
+	}
+	text, _, err := prompts.Get(name)
+	if err != nil {
+		return e.fail(err)
+	}
+	fmt.Fprint(e.stdout, text)
+	return exitOK
 }

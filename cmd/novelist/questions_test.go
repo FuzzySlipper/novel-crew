@@ -96,3 +96,13 @@ func TestInvolvementCommand(t *testing.T) {
 		t.Errorf("an unknown level: code %d", code)
 	}
 }
+
+func TestGuide(t *testing.T) {
+	h := newHarness(t)
+	if code, out, _ := h.run("guide", "planner"); code != exitOK || !strings.HasPrefix(out, "# Planning a book with novelist (planner v1)") || !strings.Contains(out, "novelist questions <book>") {
+		t.Errorf("guide: code %d\n%.200s", code, out)
+	}
+	if code, _, _ := h.run("guide", "gardener"); code != exitUsage {
+		t.Errorf("an unknown role: code %d", code)
+	}
+}

@@ -12,7 +12,7 @@ import (
 	"regexp"
 )
 
-//go:embed writer/*.md check/*/*.md interview/*.yml
+//go:embed writer/*.md check/*/*.md interview/*.yml planner/*.md
 var files embed.FS
 
 var name = regexp.MustCompile(`^[a-z]+(/[a-z]+)*/v[0-9]+$`)
@@ -42,3 +42,7 @@ func Interview() ([]byte, string, error) {
 	}
 	return data, InterviewVersion, nil
 }
+
+// Guides are the guides for agent sessions, by role, at their current
+// version. A session reads one with novelist guide ROLE.
+var Guides = map[string]string{"planner": "planner/v1"}
