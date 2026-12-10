@@ -145,17 +145,19 @@ func TestLedger(t *testing.T) {
 // TestPromptExample checks the example answer in the writer prompt is itself
 // a valid answer, so the prompt never teaches a shape Parse rejects.
 func TestPromptExample(t *testing.T) {
-	text, sum, err := prompts.Get("writer/v1")
-	if err != nil || len(sum) != 64 {
-		t.Fatal(err)
-	}
-	start := strings.Index(text, "<prose>")
-	end := strings.Index(text, "</inventions>") + len("</inventions>")
-	example := text[start:end]
-	example = strings.Replace(example, "The scene's prose, as plain paragraphs. No title and no headings.", "\"Through you go,\" said Osk.", 1)
-	out, problems := Parse(example)
-	if problems != nil || len(out.Inventions) != 1 || out.Inventions[0].Unanchored {
-		t.Errorf("prompt example: %+v %v", out, problems)
+	for _, name := range []string{"writer/v1", "writer/v2"} {
+		text, sum, err := prompts.Get(name)
+		if err != nil || len(sum) != 64 {
+			t.Fatal(name, err)
+		}
+		start := strings.Index(text, "<prose>\n")
+		end := strings.Index(text, "</inventions>") + len("</inventions>")
+		example := text[start:end]
+		example = strings.Replace(example, "The scene's prose, as plain paragraphs. No title and no headings.", "\"Through you go,\" said Osk.", 1)
+		out, problems := Parse(example)
+		if problems != nil || len(out.Inventions) != 1 || out.Inventions[0].Unanchored {
+			t.Errorf("%s example: %+v %v", name, out, problems)
+		}
 	}
 	if _, _, err := prompts.Get("writer/v9"); err == nil {
 		t.Error("an unknown prompt should fail")

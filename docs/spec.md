@@ -467,7 +467,8 @@ can go in parallel.
 ### Writer output
 
 The writer's system prompt is the run's versioned writer prompt
-(`prompts/writer/v1.md`, embedded in `novelist`), and its message is the
+(`prompts/writer/v1.md`, `v2.md` and so on, embedded in `novelist`; the run
+configuration names one), and its message is the
 packet body followed by the continuity tail. It answers in exactly this
 shape:
 
@@ -757,6 +758,12 @@ How a book moves through calibration:
 1. **Spec hardening.** Several cheap runs over the same scenes. Inventions are
    folded into canon, and checker findings are traced to canon or to the
    writer prompt. Repeat until inventions outside latitude stop appearing.
+   Misses that canon cannot fix, where the writer went against its packet,
+   become a new writer prompt version. writer/v2 came from Builder's first
+   two runs: it tells the writer to keep earlier events it cannot see
+   general, to add no events the beats do not call for, not to list packet
+   facts as inventions, and to open its answer with `<prose>`, which haiku
+   left out in 8 of 20 scenes.
 2. **Early state-of-the-art sample.** A few chapters by the gold-run model,
    early. A stronger model reads the same spec differently: it fills gaps
    more confidently and so invents more quietly. Calibrating only on cheap
