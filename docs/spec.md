@@ -763,7 +763,12 @@ How a book moves through calibration:
    two runs: it tells the writer to keep earlier events it cannot see
    general, to add no events the beats do not call for, not to list packet
    facts as inventions, and to open its answer with `<prose>`, which haiku
-   left out in 8 of 20 scenes.
+   left out in 8 of 20 scenes. writer/v3 came from the third run, where
+   haiku listed more packet facts as inventions and one scene listed none of
+   the many it made: it has the writer make the list in two passes (find
+   everything in its prose, then drop what the packet gives), names the past
+   events it kept getting wrong, and keeps it from working out numbers the
+   packet does not give.
 2. **Early state-of-the-art sample.** A few chapters by the gold-run model,
    early. A stronger model reads the same spec differently: it fills gaps
    more confidently and so invents more quietly. Calibrating only on cheap

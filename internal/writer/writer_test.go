@@ -145,7 +145,7 @@ func TestLedger(t *testing.T) {
 // TestPromptExample checks the example answer in the writer prompt is itself
 // a valid answer, so the prompt never teaches a shape Parse rejects.
 func TestPromptExample(t *testing.T) {
-	for _, name := range []string{"writer/v1", "writer/v2"} {
+	for _, name := range []string{"writer/v1", "writer/v2", "writer/v3"} {
 		text, sum, err := prompts.Get(name)
 		if err != nil || len(sum) != 64 {
 			t.Fatal(name, err)
