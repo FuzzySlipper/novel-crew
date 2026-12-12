@@ -21,46 +21,54 @@ import (
 
 // ReportResult is the outcome of novelist report.
 type ReportResult struct {
-	Report   report.Report  `json:"report"`
-	Against  *report.Report `json:"against,omitempty"`
-	Markdown string         `json:"-"`
+	Report   report.Report   `json:"report"`
+	Against  []report.Report `json:"against,omitempty"`
+	Markdown string          `json:"-"`
 	// Path is where report.md was written.
 	Path string `json:"path"`
 }
 
-// Report counts a run, compares it with another when against is set, and
+// Report counts a run, compares it with other runs when against is given, and
 // writes report.md into the run.
-func (s *Service) Report(ctx context.Context, bookName, runID, against string) (ReportResult, error) {
+func (s *Service) Report(ctx context.Context, bookName, runID string, against ...string) (ReportResult, error) {
 	book, err := s.storeOf(bookName)
 	if err != nil {
 		return ReportResult{}, err
 	}
+	var others []string
+	for _, a := range against {
+		if a != "" {
+			others = append(others, a)
+		}
+	}
 	ctx, op, owned := s.begin(ctx, book, "report", runID, "reporting on run "+runID)
-	res, err := s.report(ctx, bookName, runID, against)
+	res, err := s.report(ctx, bookName, runID, others)
 	if err == nil {
 		text := "Wrote the report for run " + runID
-		if against != "" {
-			text += ", compared with run " + against
+		if len(others) == 1 {
+			text += ", compared with run " + others[0]
+		} else if len(others) > 1 {
+			text += fmt.Sprintf(", compared with %d runs", len(others))
 		}
 		op.say(activity.Entry{Event: activity.Reported, Run: runID, Text: text})
 	}
 	return res, op.end(ctx, owned, runID, err, "")
 }
 
-func (s *Service) report(ctx context.Context, bookName, runID, against string) (ReportResult, error) {
+func (s *Service) report(ctx context.Context, bookName, runID string, against []string) (ReportResult, error) {
 	r, err := s.build(ctx, bookName, runID)
 	if err != nil {
 		return ReportResult{}, err
 	}
 	res := ReportResult{Report: r}
-	if against != "" {
-		o, err := s.build(ctx, bookName, against)
+	for _, other := range against {
+		o, err := s.build(ctx, bookName, other)
 		if err != nil {
 			return ReportResult{}, err
 		}
-		res.Against = &o
+		res.Against = append(res.Against, o)
 	}
-	res.Markdown = r.Markdown(res.Against)
+	res.Markdown = r.Markdown(res.Against...)
 	book, _ := s.storeOf(bookName)
 	store := s.deps.Books(book)
 	if err := store.WriteRun(runID, "report.md", []byte(res.Markdown)); err != nil {

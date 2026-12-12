@@ -86,16 +86,18 @@ func (c *Counts) add(o Counts) {
 
 // Row is one scene's line.
 type Row struct {
-	Scene      string             `json:"scene"`
-	Written    bool               `json:"written"`
-	Words      int                `json:"words"`
-	Target     string             `json:"target"`
-	Inventions int                `json:"inventions"`
-	Unanchored int                `json:"unanchored"`
-	Untriaged  int                `json:"untriaged"`
-	Outside    int                `json:"outside_latitude"`
-	Findings   map[string]Counts  `json:"findings"`
-	Polish     *check.PolishStats `json:"polish,omitempty"`
+	Scene        string             `json:"scene"`
+	Written      bool               `json:"written"`
+	Words        int                `json:"words"`
+	Target       string             `json:"target"`
+	Inventions   int                `json:"inventions"`
+	Unanchored   int                `json:"unanchored"`
+	Untriaged    int                `json:"untriaged"`
+	CanonGaps    int                `json:"canon_gaps"`
+	WriterMisses int                `json:"writer_misses"`
+	Outside      int                `json:"outside_latitude"`
+	Findings     map[string]Counts  `json:"findings"`
+	Polish       *check.PolishStats `json:"polish,omitempty"`
 }
 
 // RoleCost is what one role's calls cost.
@@ -140,7 +142,14 @@ func Build(d RunData) Report {
 			switch v, ok := s.Triaged[inv.ID]; {
 			case !ok:
 				row.Untriaged++
-			case v != "latitude":
+			case v == "latitude":
+			case v == "canon_fix" || v == "packet":
+				row.CanonGaps++
+				row.Outside++
+			case v == "prompt":
+				row.WriterMisses++
+				row.Outside++
+			default:
 				row.Outside++
 			}
 		}
@@ -166,6 +175,8 @@ func Build(d RunData) Report {
 		r.Total.Inventions += row.Inventions
 		r.Total.Unanchored += row.Unanchored
 		r.Total.Untriaged += row.Untriaged
+		r.Total.CanonGaps += row.CanonGaps
+		r.Total.WriterMisses += row.WriterMisses
 		r.Total.Outside += row.Outside
 		for k, c := range row.Findings {
 			t := r.Total.Findings[k]
@@ -247,8 +258,9 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// Markdown renders the report, and a comparison when against is given.
-func (r Report) Markdown(against *Report) string {
+// Markdown renders the report, and a comparison when one or more against runs
+// are given.
+func (r Report) Markdown(against ...Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Run %s of %s\n\n", r.Run, r.Book)
 	fmt.Fprintf(&b, "- Canon %s, packet format %d, made %s\n", short(r.Canon), r.Format, r.Created)
@@ -257,12 +269,12 @@ func (r Report) Markdown(against *Report) string {
 		fmt.Fprintf(&b, "- Checkers: %s\n", strings.Join(r.Checkers, ", "))
 	}
 	cols := r.checkerColumns()
-	b.WriteString("\n## Scenes\n\nFindings are e(rrors), w(arnings) and n(otes); dropped findings quoted prose that is not there, and count against the checker. Outside latitude counts triaged inventions whose verdict is not latitude.\n\n")
-	b.WriteString("| Scene | Words | Target | Inventions | Unanchored | Untriaged | Outside latitude |")
+	b.WriteString("\n## Scenes\n\nFindings are e(rrors), w(arnings) and n(otes); dropped findings quoted prose that is not there, and count against the checker. Canon gaps count canon_fix and packet verdicts, writer misses count prompt verdicts, and outside latitude is their sum.\n\n")
+	b.WriteString("| Scene | Words | Target | Inventions | Unanchored | Untriaged | Canon gaps | Writer misses | Outside latitude |")
 	for _, c := range cols {
 		b.WriteString(" " + c + " |")
 	}
-	b.WriteString("\n|" + strings.Repeat(" --- |", 7+len(cols)) + "\n")
+	b.WriteString("\n|" + strings.Repeat(" --- |", 9+len(cols)) + "\n")
 	row := func(x Row, label string) {
 		words := fmt.Sprint(x.Words)
 		if label == "" && !x.Written {
@@ -271,7 +283,7 @@ func (r Report) Markdown(against *Report) string {
 		if label == "" {
 			label = x.Scene
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %d | %d | %d | %d |", label, words, dash(x.Target), x.Inventions, x.Unanchored, x.Untriaged, x.Outside)
+		fmt.Fprintf(&b, "| %s | %s | %s | %d | %d | %d | %d | %d | %d |", label, words, dash(x.Target), x.Inventions, x.Unanchored, x.Untriaged, x.CanonGaps, x.WriterMisses, x.Outside)
 		for _, c := range cols {
 			b.WriteString(" " + x.Findings[c].String() + " |")
 		}
@@ -326,8 +338,13 @@ func (r Report) Markdown(against *Report) string {
 		}
 	}
 
-	if against != nil {
-		r.compare(&b, *against)
+	switch len(against) {
+	case 1:
+		r.compare(&b, against[0])
+	default:
+		if len(against) > 1 {
+			r.compareMany(&b, against)
+		}
 	}
 	return b.String()
 }
@@ -339,23 +356,24 @@ func dash(s string) string {
 	return s
 }
 
+func sumFindings(x Row) Counts {
+	var c Counts
+	for _, f := range x.Findings {
+		c.add(f)
+	}
+	return c
+}
+
 func (r Report) compare(b *strings.Builder, o Report) {
 	fmt.Fprintf(b, "\n## Compared with run %s\n\n", o.Run)
 	fmt.Fprintf(b, "- That run: writer %s, canon %s\n", o.Writer, short(o.Canon))
 	if o.Canon != r.Canon {
 		b.WriteString("- The runs used different canon commits, so differences may come from canon changes as well as the writer.\n")
 	}
-	b.WriteString("\nEach cell is that run → this run.\n\n| Scene | Words | Inventions | Untriaged | Outside latitude | Errors | Warnings |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("\nEach cell is that run → this run.\n\n| Scene | Words | Inventions | Untriaged | Canon gaps | Writer misses | Outside latitude | Errors | Warnings |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	theirs := map[string]Row{}
 	for _, x := range o.Rows {
 		theirs[x.Scene] = x
-	}
-	sum := func(x Row) Counts {
-		var c Counts
-		for _, f := range x.Findings {
-			c.add(f)
-		}
-		return c
 	}
 	arrow := func(a, b int) string {
 		if a == b {
@@ -363,13 +381,127 @@ func (r Report) compare(b *strings.Builder, o Report) {
 		}
 		return fmt.Sprintf("%d → %d", a, b)
 	}
+	var totX, totY Row
+	var totFX, totFY Counts
 	for _, x := range r.Rows {
 		y, ok := theirs[x.Scene]
 		if !ok || !x.Written || !y.Written {
 			continue
 		}
-		fx, fy := sum(x), sum(y)
-		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s |\n", x.Scene, arrow(y.Words, x.Words), arrow(y.Inventions, x.Inventions),
-			arrow(y.Untriaged, x.Untriaged), arrow(y.Outside, x.Outside), arrow(fy.Errors, fx.Errors), arrow(fy.Warnings, fx.Warnings))
+		fx, fy := sumFindings(x), sumFindings(y)
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", x.Scene,
+			arrow(y.Words, x.Words), arrow(y.Inventions, x.Inventions), arrow(y.Untriaged, x.Untriaged),
+			arrow(y.CanonGaps, x.CanonGaps), arrow(y.WriterMisses, x.WriterMisses), arrow(y.Outside, x.Outside),
+			arrow(fy.Errors, fx.Errors), arrow(fy.Warnings, fx.Warnings))
+		totX.Words += x.Words
+		totY.Words += y.Words
+		totX.Inventions += x.Inventions
+		totY.Inventions += y.Inventions
+		totX.Untriaged += x.Untriaged
+		totY.Untriaged += y.Untriaged
+		totX.CanonGaps += x.CanonGaps
+		totY.CanonGaps += y.CanonGaps
+		totX.WriterMisses += x.WriterMisses
+		totY.WriterMisses += y.WriterMisses
+		totX.Outside += x.Outside
+		totY.Outside += y.Outside
+		totFX.add(fx)
+		totFY.add(fy)
+	}
+	fmt.Fprintf(b, "| **Total** | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+		arrow(totY.Words, totX.Words), arrow(totY.Inventions, totX.Inventions), arrow(totY.Untriaged, totX.Untriaged),
+		arrow(totY.CanonGaps, totX.CanonGaps), arrow(totY.WriterMisses, totX.WriterMisses), arrow(totY.Outside, totX.Outside),
+		arrow(totFY.Errors, totFX.Errors), arrow(totFY.Warnings, totFX.Warnings))
+}
+
+func (r Report) compareMany(b *strings.Builder, others []Report) {
+	runs := make([]Report, 0, 1+len(others))
+	runs = append(runs, r)
+	runs = append(runs, others...)
+
+	b.WriteString("\n## Compared across runs\n\n")
+	sameCanon := true
+	for _, run := range runs {
+		fmt.Fprintf(b, "- %s: writer %s, canon %s\n", run.Run, run.Writer, short(run.Canon))
+		if run.Canon != r.Canon {
+			sameCanon = false
+		}
+	}
+	if !sameCanon {
+		b.WriteString("- The runs used different canon commits, so differences may come from canon changes as well as the writer.\n")
+	}
+
+	// Collect scenes in order, preserving the primary run's order first.
+	var scenes []string
+	seen := map[string]bool{}
+	targets := map[string]string{}
+	byRun := make([]map[string]Row, len(runs))
+	for i, run := range runs {
+		byRun[i] = map[string]Row{}
+		for _, row := range run.Rows {
+			byRun[i][row.Scene] = row
+			if !seen[row.Scene] {
+				seen[row.Scene] = true
+				scenes = append(scenes, row.Scene)
+			}
+			if targets[row.Scene] == "" && row.Target != "" {
+				targets[row.Scene] = row.Target
+			}
+		}
+	}
+
+	type measure struct {
+		title  string
+		target bool
+		value  func(Row) int
+	}
+	measures := []measure{
+		{title: "Words", target: true, value: func(x Row) int { return x.Words }},
+		{title: "Inventions", value: func(x Row) int { return x.Inventions }},
+		{title: "Canon gaps", value: func(x Row) int { return x.CanonGaps }},
+		{title: "Writer misses", value: func(x Row) int { return x.WriterMisses }},
+		{title: "Outside latitude", value: func(x Row) int { return x.Outside }},
+		{title: "Errors", value: func(x Row) int { return sumFindings(x).Errors }},
+		{title: "Warnings", value: func(x Row) int { return sumFindings(x).Warnings }},
+	}
+
+	for _, m := range measures {
+		fmt.Fprintf(b, "\n### %s\n\n| Scene |", m.title)
+		extraCols := 1
+		if m.target {
+			b.WriteString(" Target |")
+			extraCols = 2
+		}
+		for _, run := range runs {
+			fmt.Fprintf(b, " %s |", run.Run)
+		}
+		b.WriteString("\n|" + strings.Repeat(" --- |", extraCols+len(runs)) + "\n")
+
+		totals := make([]int, len(runs))
+		for _, sc := range scenes {
+			fmt.Fprintf(b, "| %s |", sc)
+			if m.target {
+				fmt.Fprintf(b, " %s |", dash(targets[sc]))
+			}
+			for i := range runs {
+				row, ok := byRun[i][sc]
+				if !ok || !row.Written {
+					b.WriteString(" – |")
+					continue
+				}
+				v := m.value(row)
+				totals[i] += v
+				fmt.Fprintf(b, " %d |", v)
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("| **Total** |")
+		if m.target {
+			b.WriteString(" – |")
+		}
+		for _, t := range totals {
+			fmt.Fprintf(b, " %d |", t)
+		}
+		b.WriteString("\n")
 	}
 }

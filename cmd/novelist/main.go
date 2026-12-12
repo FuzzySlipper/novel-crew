@@ -45,7 +45,7 @@ const usage = `usage: novelist COMMAND ...
           write a run's scenes that are not written yet, in reading order
   check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE] [--format text|json]
           run checkers over a run's written scenes (default: all it has)
-  report  BOOK RUN [--against RUN] [--format markdown|json]
+  report  BOOK RUN [--against RUN]... [--format markdown|json]
           counts, inventions, triage, findings, polish and cost; writes report.md
   notes   BOOK [--open] [--on SCENE|PAGE] [--run RUN] [--format text|json]
           the notes people left on the pages, for agents to answer
@@ -686,9 +686,23 @@ func writeCheck(w io.Writer, r service.CheckReport) {
 	fmt.Fprintf(w, "checker cost this time: %s\n", money(r.CostUSD))
 }
 
+type stringList []string
+
+func (s *stringList) String() string { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error {
+	for _, part := range strings.Split(v, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			*s = append(*s, part)
+		}
+	}
+	return nil
+}
+
 func (e env) report(ctx context.Context, args []string) int {
 	fs := e.flagSet("report")
-	against := fs.String("against", "", "another run of the same book to compare with")
+	var against stringList
+	fs.Var(&against, "against", "another run of the same book to compare with (may be repeated)")
 	format := fs.String("format", "markdown", "output format: markdown or json")
 	positional, err := parse(fs, args)
 	if err != nil {
@@ -706,7 +720,7 @@ func (e env) report(ctx context.Context, args []string) int {
 	if svc == nil {
 		return code
 	}
-	res, err := svc.Report(ctx, positional[0], positional[1], *against)
+	res, err := svc.Report(ctx, positional[0], positional[1], against...)
 	if err != nil {
 		return e.fail(err)
 	}

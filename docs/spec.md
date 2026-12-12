@@ -737,14 +737,16 @@ problems in the report.
 
 ### Reports and comparisons
 
-`novelist report BOOK RUN [--against RUN]` counts a run and writes
+`novelist report BOOK RUN [--against RUN]...` counts a run and writes
 `report.md` into it: per scene, words against the target, inventions,
-unanchored inventions, untriaged inventions and those outside latitude, and
-findings by checker (errors, warnings, notes, dropped); polish rates per
-scene with the ones over budget marked; triage problems; and calls, tokens
-and cost by role, from `usage.jsonl`. `--against` adds a table of each
-scene's counts in the other run beside this one's, and says when the two
-runs used different canon commits.
+unanchored inventions, untriaged inventions, canon gaps (`canon_fix` and
+`packet` verdicts), writer misses (`prompt` verdicts), and outside latitude
+(their sum), plus findings by checker (errors, warnings, notes, dropped);
+polish rates per scene with the ones over budget marked; triage problems; and
+calls, tokens and cost by role, from `usage.jsonl`. One `--against` adds a
+table of each scene's counts in the other run beside this one's (with a Total
+row); repeating `--against` compares all N runs with one table per measure and
+a column per run, noting when the runs used different canon commits.
 
 The same comparison makes an informal bake-off: runs over the same canon
 commit and scenes with different writers (say `claude` with `haiku` and
@@ -834,7 +836,7 @@ novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what
 novelist check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE]   run checkers
 novelist trim    BOOK RUN [--scenes RANGE]            trim marked sentences, re-check
 novelist run     BOOK --config FILE [--scenes RANGE]  make a run: compile, write, check, trim in order
-novelist report  BOOK RUN [--against RUN]             counts, inventions, cost, comparison
+novelist report  BOOK RUN [--against RUN]...          counts, inventions, cost, comparison
 novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
 novelist route   BOOK RUN                             send findings to owning seats
 novelist notes   BOOK [take|close NOTE …]              read and answer notes left on the pages
@@ -1151,9 +1153,9 @@ asked; its answers map to the same levels.)
 #### Live writing
 
 A scene being written is shown as it arrives. `claude` (asked for
-stream-json with partial messages) and `agy` (its `text_delta` steps) stream
-the answer; `codex` and `dsh` answer whole, so their scenes show as being
-written until they are done. While an answer streams, the text so far is
+stream-json with partial messages), `agy` (its `text_delta` steps) and `pi`
+(its JSONL `text_delta` updates) stream the answer; `codex` and `dsh` answer
+whole, so their scenes show as being written until they are done. While an answer streams, the text so far is
 kept in `<store>/runs/<run>/live/<scene>.txt`, saved at most every 0.7
 seconds; the attempt is still saved whole when the answer ends, and the live
 file is removed then. The run scene page and the board follow the live
@@ -1308,6 +1310,13 @@ lint checks everything else about the repository.
     variable. Models are DeepSeek's (`deepseek-flash`). Settings: `provider`
     (default `deepseek-official`), `reasoning_effort`, and the three price
     settings, since dsh reports tokens but not cost.
+  - `pi` runs `pi -p --mode json` in an empty directory with tools, MCP
+    servers, skills, prompt templates, themes, context files and session
+    persistence switched off, keeping extensions enabled so local provider
+    extensions (such as Lemonade) still register their models. The role's
+    prompt is `--system-prompt` and the message goes on stdin. Settings:
+    `provider`, `thinking`, and the three price settings (`price_in`,
+    `price_cached_in`, `price_out`).
   An unknown setting is an error. A provider API runner can come later.
 - **Mechanical before model.** Anything code can decide (lint, derived state,
   length, counts) is code. Models are used only for judgement.

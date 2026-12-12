@@ -65,9 +65,9 @@ func TestRunChecksAndReports(t *testing.T) {
 	for _, want := range []string{
 		"# Run 20261126-1 of salt-git",
 		"- Writer: claude haiku (writer/v1)",
-		"| s01 | 15 | 1800±300 | 1 | 0 | 0 | 0 | 1w | 1w | 1e (1 dropped) | – |",
+		"| s01 | 15 | 1800±300 | 1 | 0 | 0 | 0 | 0 | 0 | 1w | 1w | 1e (1 dropped) | – |",
 		"| s01 | workhorse | 66.67 ! | 0 | 0 | 0 | 0 | 0 |",
-		"| s02 | 15 | 2200±400 | 1 | 0 | 0 | 1 | 1w | 1w | 1e (1 dropped) | – |",
+		"| s02 | 15 | 2200±400 | 1 | 0 | 0 | 1 | 0 | 1 | 1w | 1w | 1e (1 dropped) | – |",
 		"- s02 inv-2: deadbeef is not a commit in the canon",
 		"| writer | 2 | 2000 | 1000 | $0.0200 |",
 		"| check/spec | 2 |",
@@ -114,8 +114,15 @@ func TestCheckAddsRolesAndCompares(t *testing.T) {
 		t.Fatal("second run failed")
 	}
 	code, out, _ = h.run("report", "salt-git", "20261126-2", "--against", "20261126-1")
-	if code != exitOK || !strings.Contains(out, "## Compared with run 20261126-1") || !strings.Contains(out, "| s01 | 15 | 1 | 1 | 0 | 1 → 0 | 1 |") {
+	if code != exitOK || !strings.Contains(out, "## Compared with run 20261126-1") || !strings.Contains(out, "| s01 | 15 | 1 | 1 | 0 | 0 | 0 | 1 → 0 | 1 |") {
 		t.Errorf("comparison: code %d\n%s", code, out)
+	}
+	if code, _, _ := h.run("run", "salt-git", "--config", h.config(t, runConfig), "--scenes", "s01"); code != exitOK {
+		t.Fatal("third run failed")
+	}
+	code, out, _ = h.run("report", "salt-git", "20261126-3", "--against", "20261126-1", "--against", "20261126-2")
+	if code != exitOK || !strings.Contains(out, "## Compared across runs") || !strings.Contains(out, "| Scene | Target | 20261126-3 | 20261126-1 | 20261126-2 |") {
+		t.Errorf("multi comparison: code %d\n%s", code, out)
 	}
 	for _, args := range [][]string{
 		{"check", "salt-git", "20261126-1", "--checkers", "vibes"},
