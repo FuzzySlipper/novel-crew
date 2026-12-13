@@ -36,7 +36,10 @@ var dshTools = []string{
 
 // Run makes one call.
 func (d Dsh) Run(ctx context.Context, req Request) (Response, error) {
-	if err := checkSettings("dsh", req.Settings, append([]string{"provider", "reasoning_effort"}, priceSettings...)...); err != nil {
+	if err := checkSettings("dsh", req.Settings, append([]string{"provider", "reasoning_effort", "mode"}, priceSettings...)...); err != nil {
+		return Response{}, err
+	}
+	if err := checkMode("dsh", req.Settings); err != nil {
 		return Response{}, err
 	}
 	patch, err := dshPatch(req)
@@ -47,9 +50,13 @@ func (d Dsh) Run(ctx context.Context, req Request) (Response, error) {
 	if name == "" {
 		name = "dsh"
 	}
+	permMode := "read-only"
+	if req.WorkspaceDir != "" {
+		permMode = "workspace-write"
+	}
 	var out []byte
-	err = withEmptyDir(func(dir string) error {
-		// The patch sits beside the empty working directory, not in it.
+	err = inDir(req.WorkspaceDir, func(dir string) error {
+		// The patch sits beside the working directory, not in it.
 		patchDir, err := os.MkdirTemp("", "novelist-dsh-patch-*")
 		if err != nil {
 			return err
@@ -60,7 +67,7 @@ func (d Dsh) Run(ctx context.Context, req Request) (Response, error) {
 			return err
 		}
 		args := []string{"--profile", "headless", "--patch", file, "--json",
-			"--permission-mode", "read-only", "--approval-policy", "never", "-"}
+			"--permission-mode", permMode, "--approval-policy", "never", "-"}
 		out, err = d.Exec(ctx, Cmd{Name: name, Args: args, Stdin: req.Prompt, Dir: dir})
 		return err
 	})
@@ -94,6 +101,9 @@ func dshPatch(req Request) ([]byte, error) {
 		}},
 	}
 	for _, t := range dshTools {
+		if req.WorkspaceDir != "" && (t == "tool-bash" || t == "tool-fs" || t == "tool-fs-search") {
+			continue
+		}
 		entries = append(entries, map[string]any{"id": t, "disabled": true})
 	}
 	provider, effort := req.Settings["provider"], req.Settings["reasoning_effort"]

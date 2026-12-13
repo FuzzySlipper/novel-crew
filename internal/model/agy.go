@@ -24,7 +24,10 @@ type Agy struct {
 
 // Run makes one call.
 func (a Agy) Run(ctx context.Context, req Request) (Response, error) {
-	if err := checkSettings("agy", req.Settings, append([]string{"effort"}, priceSettings...)...); err != nil {
+	if err := checkSettings("agy", req.Settings, append([]string{"effort", "mode"}, priceSettings...)...); err != nil {
+		return Response{}, err
+	}
+	if err := checkMode("agy", req.Settings); err != nil {
 		return Response{}, err
 	}
 	name := a.Command
@@ -73,7 +76,7 @@ func (a Agy) Run(ctx context.Context, req Request) (Response, error) {
 		}
 	}
 	var out []byte
-	err = withEmptyDir(func(dir string) error {
+	err = inDir(req.WorkspaceDir, func(dir string) error {
 		var err error
 		cmd.Dir = dir
 		out, err = a.Exec(ctx, cmd)

@@ -88,4 +88,32 @@ func TestPiErrors(t *testing.T) {
 	if _, err := emptyRunner.Run(context.Background(), Request{Model: "m"}); err == nil {
 		t.Error("expected missing assistant message error")
 	}
+	if _, err := (Pi{}).Run(context.Background(), Request{Settings: map[string]string{"mode": "bogus"}}); err == nil {
+		t.Error("expected invalid mode error")
+	}
+}
+
+func TestPiWorkspaceMode(t *testing.T) {
+	dir := t.TempDir()
+	var got Cmd
+	runner := Pi{Exec: func(_ context.Context, cmd Cmd) ([]byte, error) {
+		got = cmd
+		return []byte(`{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}],"stopReason":"stop"}}` + "\n"), nil
+	}}
+	_, err := runner.Run(context.Background(), Request{
+		System:       "sys",
+		Prompt:       "work",
+		Model:        "m",
+		Settings:     map[string]string{"mode": "workspace"},
+		WorkspaceDir: dir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Dir != dir {
+		t.Errorf("dir = %q, want %q", got.Dir, dir)
+	}
+	if slices.Contains(got.Args, "--no-tools") || !slices.Contains(got.Args, "read,write,edit,bash") {
+		t.Errorf("expected workspace tools enabled in args: %v", got.Args)
+	}
 }

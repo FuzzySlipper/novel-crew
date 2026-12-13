@@ -23,7 +23,10 @@ type Pi struct {
 
 // Run makes one call.
 func (p Pi) Run(ctx context.Context, req Request) (Response, error) {
-	if err := checkSettings("pi", req.Settings, append([]string{"provider", "thinking"}, priceSettings...)...); err != nil {
+	if err := checkSettings("pi", req.Settings, append([]string{"provider", "thinking", "mode"}, priceSettings...)...); err != nil {
+		return Response{}, err
+	}
+	if err := checkMode("pi", req.Settings); err != nil {
 		return Response{}, err
 	}
 	provider := req.Settings["provider"]
@@ -36,9 +39,14 @@ func (p Pi) Run(ctx context.Context, req Request) (Response, error) {
 	}
 	args := []string{
 		"-p", "--mode", "json",
-		"--no-session", "--no-tools", "--no-mcp", "--no-skills",
+		"--no-session", "--no-mcp", "--no-skills",
 		"--no-prompt-templates", "--no-themes", "--no-context-files",
 		"--system-prompt", req.System,
+	}
+	if req.WorkspaceDir != "" {
+		args = append(args, "--tools", "read,write,edit,bash")
+	} else {
+		args = append(args, "--no-tools")
 	}
 	if provider != "" {
 		args = append(args, "--provider", provider)
@@ -76,7 +84,7 @@ func (p Pi) Run(ctx context.Context, req Request) (Response, error) {
 		}
 	}
 	var out []byte
-	err := withEmptyDir(func(dir string) error {
+	err := inDir(req.WorkspaceDir, func(dir string) error {
 		var err error
 		cmd.Dir = dir
 		out, err = p.Exec(ctx, cmd)

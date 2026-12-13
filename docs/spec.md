@@ -834,6 +834,7 @@ novelist serve   [--listen ADDR]                      web pages that show the pi
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
 novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
 novelist check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE]   run checkers
+novelist check-draft [--prose FILE] [--inventions FILE] [--target N] [--tolerance N]   check a workspace writer's draft locally
 novelist trim    BOOK RUN [--scenes RANGE]            trim marked sentences, re-check
 novelist run     BOOK --config FILE [--scenes RANGE]  make a run: compile, write, check, trim in order
 novelist report  BOOK RUN [--against RUN]...          counts, inventions, cost, comparison
@@ -1317,7 +1318,14 @@ lint checks everything else about the repository.
     prompt is `--system-prompt` and the message goes on stdin. Settings:
     `provider`, `thinking`, and the three price settings (`price_in`,
     `price_cached_in`, `price_out`).
-  An unknown setting is an error. A provider API runner can come later.
+  An unknown setting is an error. Every runner also accepts `mode: single`
+  (default, tool-less single-shot in an empty directory) or `mode: workspace`
+  (agent loop inside a fresh scratch directory containing `packet.md` and an
+  executable `./check.sh` running `novelist check-draft`, with file and shell
+  tools enabled so the writer can keep its own `notes.md`, draft and edit
+  `prose.md` and `inventions.json`, and self-check before signing off; still
+  isolated from the canon repository and store). A provider API runner can
+  come later.
 - **Mechanical before model.** Anything code can decide (lint, derived state,
   length, counts) is code. Models are used only for judgement.
 - **Prompts are files** in this repository, versioned, and named in `run.yml`.

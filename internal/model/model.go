@@ -24,8 +24,12 @@ type Request struct {
 	Prompt   string
 	Model    string
 	Settings map[string]string
+	// WorkspaceDir, when set, runs the harness as an agent loop inside that
+	// scratch directory with file and shell tools enabled instead of a
+	// tool-less single-shot call in an empty directory.
+	WorkspaceDir string
 	// Partial, when set, is told the answer so far as it arrives, by
-	// runners whose harness streams (claude, agy). Others never call it.
+	// runners whose harness streams (claude, agy, pi). Others never call it.
 	Partial func(sofar string)
 }
 
@@ -131,6 +135,24 @@ func withEmptyDir(f func(dir string) error) error {
 	return f(dir)
 }
 
+// inDir runs f in workspace when set, otherwise in a fresh empty directory.
+func inDir(workspace string, f func(dir string) error) error {
+	if workspace != "" {
+		return f(workspace)
+	}
+	return withEmptyDir(f)
+}
+
+// checkMode validates the optional "mode" setting ("single" or "workspace").
+func checkMode(runner string, settings map[string]string) error {
+	switch m := settings["mode"]; m {
+	case "", "single", "workspace":
+		return nil
+	default:
+		return fmt.Errorf("%s runner: mode must be single or workspace, not %q", runner, m)
+	}
+}
+
 // checkSettings rejects settings a runner does not know, so a typo in a run
 // configuration is an error rather than silently ignored.
 func checkSettings(runner string, settings map[string]string, known ...string) error {
@@ -162,7 +184,10 @@ type Claude struct {
 
 // Run makes one call.
 func (c Claude) Run(ctx context.Context, req Request) (Response, error) {
-	if err := checkSettings("claude", req.Settings, "effort", "bare"); err != nil {
+	if err := checkSettings("claude", req.Settings, "effort", "bare", "mode"); err != nil {
+		return Response{}, err
+	}
+	if err := checkMode("claude", req.Settings); err != nil {
 		return Response{}, err
 	}
 	name := c.Command
@@ -175,7 +200,12 @@ func (c Claude) Run(ctx context.Context, req Request) (Response, error) {
 	}
 	args := append([]string{"-p"}, format...)
 	args = append(args, "--system-prompt", req.System,
-		"--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands")
+		"--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands")
+	if req.WorkspaceDir != "" {
+		args = append(args, "--tools", "Read,Write,Edit,Bash", "--permission-mode", "bypassPermissions")
+	} else {
+		args = append(args, "--tools", "")
+	}
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
@@ -219,7 +249,7 @@ func (c Claude) Run(ctx context.Context, req Request) (Response, error) {
 		}
 	}
 	var out []byte
-	err := withEmptyDir(func(dir string) error {
+	err := inDir(req.WorkspaceDir, func(dir string) error {
 		var err error
 		cmd.Dir = dir
 		out, err = c.Exec(ctx, cmd)
@@ -300,14 +330,21 @@ type Codex struct {
 
 // Run makes one call.
 func (c Codex) Run(ctx context.Context, req Request) (Response, error) {
-	if err := checkSettings("codex", req.Settings, append([]string{"reasoning_effort"}, priceSettings...)...); err != nil {
+	if err := checkSettings("codex", req.Settings, append([]string{"reasoning_effort", "mode"}, priceSettings...)...); err != nil {
+		return Response{}, err
+	}
+	if err := checkMode("codex", req.Settings); err != nil {
 		return Response{}, err
 	}
 	name := c.Command
 	if name == "" {
 		name = "codex"
 	}
-	args := []string{"exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--color", "never"}
+	sandbox := "read-only"
+	if req.WorkspaceDir != "" {
+		sandbox = "workspace-write"
+	}
+	args := []string{"exec", "--json", "--sandbox", sandbox, "--skip-git-repo-check", "--ephemeral", "--color", "never"}
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
@@ -316,7 +353,7 @@ func (c Codex) Run(ctx context.Context, req Request) (Response, error) {
 	}
 	prompt := req.System + "\n\n---\n\n" + req.Prompt
 	var out []byte
-	err := withEmptyDir(func(dir string) error {
+	err := inDir(req.WorkspaceDir, func(dir string) error {
 		var err error
 		full := append(append([]string(nil), args...), "--cd", dir, "-")
 		out, err = c.Exec(ctx, Cmd{Name: name, Args: full, Stdin: prompt, Dir: dir})

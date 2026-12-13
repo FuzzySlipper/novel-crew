@@ -45,6 +45,8 @@ const usage = `usage: novelist COMMAND ...
           write a run's scenes that are not written yet, in reading order
   check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE] [--format text|json]
           run checkers over a run's written scenes (default: all it has)
+  check-draft [--prose FILE] [--inventions FILE] [--target N] [--tolerance N]
+          check a workspace writer's prose.md and inventions.json locally
   report  BOOK RUN [--against RUN]... [--format markdown|json]
           counts, inventions, triage, findings, polish and cost; writes report.md
   notes   BOOK [--open] [--on SCENE|PAGE] [--run RUN] [--format text|json]
@@ -141,6 +143,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.write(ctx, args[1:])
 	case cmd == "check":
 		return e.check(ctx, args[1:])
+	case cmd == "check-draft":
+		return e.checkDraft(args[1:])
 	case cmd == "notes":
 		return e.notes(ctx, args[1:])
 	case cmd == "guide":
@@ -612,6 +616,38 @@ func (e env) write(ctx context.Context, args []string) int {
 		writeWrite(e.stdout, report)
 	}
 	if report.Failed() {
+		return exitFindings
+	}
+	return exitOK
+}
+
+func (e env) checkDraft(args []string) int {
+	fs := e.flagSet("check-draft")
+	prosePath := fs.String("prose", "prose.md", "path to the prose markdown file")
+	invPath := fs.String("inventions", "inventions.json", "path to the inventions JSON file")
+	target := fs.Int("target", 0, "target word count")
+	tolerance := fs.Int("tolerance", 0, "word count tolerance")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 0 {
+		fmt.Fprintln(e.stderr, "novelist check-draft: takes no positional arguments")
+		return exitUsage
+	}
+	prose, err := e.readFile(*prosePath)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "novelist check-draft: %v\n", err)
+		return exitFindings
+	}
+	inv, err := e.readFile(*invPath)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "novelist check-draft: %v\n", err)
+		return exitFindings
+	}
+	res := service.CheckDraft(string(prose), string(inv), *target, *tolerance)
+	fmt.Fprint(e.stdout, res.Text())
+	if !res.OK() {
 		return exitFindings
 	}
 	return exitOK
