@@ -12,7 +12,7 @@ import (
 	"regexp"
 )
 
-//go:embed writer/*.md check/*/*.md interview/*.yml planner/*.md
+//go:embed writer/*.md check/*/*.md interview/*.yml planner/*.md council/*/*.md
 var files embed.FS
 
 var name = regexp.MustCompile(`^[a-z]+(/[a-z]+)*/v[0-9]+$`)

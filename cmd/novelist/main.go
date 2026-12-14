@@ -49,6 +49,8 @@ const usage = `usage: novelist COMMAND ...
           check a workspace writer's prose.md and inventions.json locally
   report  BOOK RUN [--against RUN]... [--format markdown|json]
           counts, inventions, triage, findings, polish and cost; writes report.md
+  council BOOK --config FILE [--scene SCENE] [--runs RUN1,RUN2] [--topic TEXT] [--rounds N] [--format markdown|json]
+          run a multi-round editorial council with blind round 1 and a shepherd decision
   notes   BOOK [--open] [--on SCENE|PAGE] [--run RUN] [--format text|json]
           the notes people left on the pages, for agents to answer
   notes   BOOK take NOTE | BOOK close NOTE --said TEXT [--commit REV] [--run RUN]
@@ -155,6 +157,8 @@ func run(ctx context.Context, args []string, e env) int {
 		return e.stop(ctx, args[1:])
 	case cmd == "report":
 		return e.report(ctx, args[1:])
+	case cmd == "council":
+		return e.council(ctx, args[1:])
 	case planned[cmd]:
 		fmt.Fprintf(stderr, "novelist: %s is not built yet\n", cmd)
 		return exitUsage
@@ -733,6 +737,70 @@ func (s *stringList) Set(v string) error {
 		}
 	}
 	return nil
+}
+
+func (e env) council(ctx context.Context, args []string) int {
+	fs := e.flagSet("council")
+	cfgPath := fs.String("config", "", "council YAML configuration file")
+	scene := fs.String("scene", "", "scene ID to review (overrides config)")
+	var runs stringList
+	fs.Var(&runs, "runs", "run IDs to compare, comma-separated or repeated (overrides config)")
+	topic := fs.String("topic", "", "topic or question for the council (overrides config)")
+	rounds := fs.Int("rounds", 0, "number of member rounds before shepherd (1..3, overrides config)")
+	format := fs.String("format", "markdown", "output format: markdown or json")
+	positional, err := parse(fs, args)
+	if err != nil {
+		return exitUsage
+	}
+	if len(positional) != 1 || *cfgPath == "" {
+		fmt.Fprintln(e.stderr, "novelist council: want BOOK --config FILE")
+		return exitUsage
+	}
+	if *format != "markdown" && *format != "json" {
+		fmt.Fprintf(e.stderr, "novelist council: --format must be markdown or json, not %q\n", *format)
+		return exitUsage
+	}
+	data, err := e.readFile(*cfgPath)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "novelist council: %v\n", err)
+		return exitRead
+	}
+	cfg, err := service.ParseCouncilConfig(data)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "novelist council: %v\n", err)
+		return exitUsage
+	}
+	if *scene != "" {
+		cfg.Scene = *scene
+	}
+	if len(runs) > 0 {
+		cfg.Runs = runs
+	}
+	if *topic != "" {
+		cfg.Topic = *topic
+	}
+	if *rounds != 0 {
+		if *rounds < 1 || *rounds > 3 {
+			fmt.Fprintf(e.stderr, "novelist council: --rounds must be between 1 and 3, not %d\n", *rounds)
+			return exitUsage
+		}
+		cfg.Rounds = *rounds
+	}
+	svc, code := e.service()
+	if svc == nil {
+		return code
+	}
+	res, err := svc.Council(ctx, positional[0], cfg)
+	if err != nil {
+		return e.fail(err)
+	}
+	if *format == "json" {
+		writeJSON(e.stdout, res)
+	} else {
+		fmt.Fprint(e.stdout, res.Transcript)
+		fmt.Fprintf(e.stderr, "written to %s\n", res.Path)
+	}
+	return exitOK
 }
 
 func (e env) report(ctx context.Context, args []string) int {

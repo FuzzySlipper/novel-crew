@@ -838,6 +838,7 @@ novelist check-draft [--prose FILE] [--inventions FILE] [--target N] [--toleranc
 novelist trim    BOOK RUN [--scenes RANGE]            trim marked sentences, re-check
 novelist run     BOOK --config FILE [--scenes RANGE]  make a run: compile, write, check, trim in order
 novelist report  BOOK RUN [--against RUN]...          counts, inventions, cost, comparison
+novelist council BOOK --config FILE [--scene SCENE] [--runs LIST] [--topic TEXT] [--rounds N]   multi-round editorial council with shepherd decision
 novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
 novelist route   BOOK RUN                             send findings to owning seats
 novelist notes   BOOK [take|close NOTE …]              read and answer notes left on the pages
@@ -1324,8 +1325,11 @@ lint checks everything else about the repository.
   executable `./check.sh` running `novelist check-draft`, with file and shell
   tools enabled so the writer can keep its own `notes.md`, draft and edit
   `prose.md` and `inventions.json`, and self-check before signing off; still
-  isolated from the canon repository and store). A provider API runner can
-  come later.
+  isolated from the canon repository and store). `novelist council` runs
+  multiple providers in parallel across 1–3 rounds (blind Round 1, then
+  cross-critique) over an anonymized brief or competing drafts, followed by an
+  orchestrating shepherd decision stored under `<store>/councils/<id>/`. A
+  provider API runner can come later.
 - **Mechanical before model.** Anything code can decide (lint, derived state,
   length, counts) is code. Models are used only for judgement.
 - **Prompts are files** in this repository, versioned, and named in `run.yml`.
