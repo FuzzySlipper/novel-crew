@@ -49,7 +49,7 @@ func (s *Server) setName(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
 		back = "/"
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back)
 }
 
 func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func (s *Server) addNote(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
 		back = "/b/" + book
 	}
-	http.Redirect(w, r, back+"#"+saved.ID, http.StatusSeeOther)
+	s.redirect(w, r, back+"#"+saved.ID)
 }
 
 // stop asks a run to stop before its next model call.
@@ -107,7 +107,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/b/"+book+"/run/"+run, http.StatusSeeOther)
+	s.redirect(w, r, "/b/"+book+"/run/"+run)
 }
 
 // live is a stream of server-sent events: one "change" whenever the book's

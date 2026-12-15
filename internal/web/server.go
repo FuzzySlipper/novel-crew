@@ -39,6 +39,10 @@ type Server struct {
 	load  Loader
 	pages map[string]*template.Template
 	log   *log.Logger
+	// BasePath, when set, mounts the server under a URL prefix (e.g.
+	// "/api/v1/p/demo/ext/novelist") for reverse-proxy embedding. When empty,
+	// X-Forwarded-Prefix on incoming requests is honored.
+	BasePath string
 	// poll is how often a live page's stream looks for new work.
 	poll time.Duration
 }
@@ -69,6 +73,10 @@ func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(assets, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("GET /api/books", s.apiBooks)
+	mux.HandleFunc("GET /api/b/{book}/entities", s.apiEntities)
+	mux.HandleFunc("GET /api/b/{book}/councils", s.apiCouncils)
+	mux.HandleFunc("GET /api/b/{book}/councils/{id}", s.apiCouncilDetail)
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /b/{book}", s.book)
 	mux.HandleFunc("GET /b/{book}/character/{id}", s.character)
@@ -88,7 +96,60 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /b/{book}/questions/{round}", s.answer)
 	mux.HandleFunc("POST /b/{book}/involvement", s.setInvolvement)
 	mux.HandleFunc("POST /name", s.setName)
-	return mux
+	base := normalizeBasePath(s.BasePath)
+	if base == "" {
+		return mux
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == base {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = "/"
+			mux.ServeHTTP(w, r2)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, base+"/") {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = strings.TrimPrefix(r.URL.Path, base)
+			mux.ServeHTTP(w, r2)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func normalizeBasePath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" || p == "/" {
+		return ""
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return strings.TrimRight(p, "/")
+}
+
+func (s *Server) prefixFor(r *http.Request) string {
+	if p := normalizeBasePath(s.BasePath); p != "" {
+		return p
+	}
+	return normalizeBasePath(r.Header.Get("X-Forwarded-Prefix"))
+}
+
+func rewriteBaseHTML(html, prefix string) string {
+	if prefix == "" {
+		return html
+	}
+	for _, attr := range []string{`href="`, `src="`, `action="`, `data-live="`} {
+		html = strings.ReplaceAll(html, attr+"/", attr+prefix+"/")
+	}
+	return html
+}
+
+func (s *Server) redirect(w http.ResponseWriter, r *http.Request, target string) {
+	if prefix := s.prefixFor(r); prefix != "" && strings.HasPrefix(target, "/") && !strings.HasPrefix(target, prefix+"/") && target != prefix {
+		target = prefix + target
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // Crumb is one step of the page's breadcrumb.
@@ -124,7 +185,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, buf.String())
+	fmt.Fprint(w, rewriteBaseHTML(buf.String(), s.prefixFor(r)))
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -504,7 +565,7 @@ func (s *Server) saveTriage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/b/%s/run/%s/scene/%s?saved=1#inventions", book, run, scene), http.StatusSeeOther)
+	s.redirect(w, r, fmt.Sprintf("/b/%s/run/%s/scene/%s?saved=1#inventions", book, run, scene))
 }
 
 type comparePage struct {

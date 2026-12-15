@@ -28,7 +28,7 @@ import (
 
 const usage = `usage: novelist COMMAND ...
 
-  serve   [--listen ADDR]
+  serve   [--listen ADDR | --host HOST --port PORT] [--base-path PATH]
           web pages for canon, runs and triage (default 0.0.0.0:7480, the LAN)
   new     BOOK --canon DIR --store DIR [--title TITLE] [--interview] [--format text|json]
           make a book: a committed canon repository, a store, and its entry
@@ -49,7 +49,7 @@ const usage = `usage: novelist COMMAND ...
           check a workspace writer's prose.md and inventions.json locally
   report  BOOK RUN [--against RUN]... [--format markdown|json]
           counts, inventions, triage, findings, polish and cost; writes report.md
-  council BOOK --config FILE [--scene SCENE] [--runs RUN1,RUN2] [--topic TEXT] [--rounds N] [--format markdown|json]
+  council BOOK --config FILE [--scene SCENE] [--runs RUN1,RUN2] [--pages ID1,ID2] [--files F1,F2] [--topic TEXT] [--rounds N] [--format markdown|json]
           run a multi-round editorial council with blind round 1 and a shepherd decision
   notes   BOOK [--open] [--on SCENE|PAGE] [--run RUN] [--format text|json]
           the notes people left on the pages, for agents to answer
@@ -247,6 +247,9 @@ func (e env) loadConfig() (config.Config, string, error) {
 func (e env) serve(ctx context.Context, args []string) int {
 	fs := e.flagSet("serve")
 	listen := fs.String("listen", DefaultListen, "address to listen on")
+	host := fs.String("host", "", "host to bind (overrides --listen host when set)")
+	port := fs.String("port", "", "port to bind (overrides --listen port when set)")
+	basePath := fs.String("base-path", "", "URL prefix when mounted behind a reverse proxy (e.g. /api/v1/p/demo/ext/novelist)")
 	positional, err := parse(fs, args)
 	if err != nil {
 		return exitUsage
@@ -254,6 +257,20 @@ func (e env) serve(ctx context.Context, args []string) int {
 	if len(positional) != 0 {
 		fmt.Fprintln(e.stderr, "novelist serve: takes no arguments; books come from the configuration")
 		return exitUsage
+	}
+	addr := *listen
+	if *host != "" || *port != "" {
+		h, p, err := net.SplitHostPort(addr)
+		if err != nil {
+			h, p = "0.0.0.0", "7480"
+		}
+		if *host != "" {
+			h = *host
+		}
+		if *port != "" {
+			p = *port
+		}
+		addr = net.JoinHostPort(h, p)
 	}
 	if _, path, err := e.loadConfig(); err != nil {
 		fmt.Fprintln(e.stderr, "novelist:", err)
@@ -274,7 +291,8 @@ func (e env) serve(ctx context.Context, args []string) int {
 		fmt.Fprintln(e.stderr, "novelist serve:", err)
 		return exitRead
 	}
-	ln, err := net.Listen("tcp", *listen)
+	srv.BasePath = *basePath
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "novelist serve:", err)
 		return exitUsage
@@ -743,8 +761,10 @@ func (e env) council(ctx context.Context, args []string) int {
 	fs := e.flagSet("council")
 	cfgPath := fs.String("config", "", "council YAML configuration file")
 	scene := fs.String("scene", "", "scene ID to review (overrides config)")
-	var runs stringList
+	var runs, pages, files stringList
 	fs.Var(&runs, "runs", "run IDs to compare, comma-separated or repeated (overrides config)")
+	fs.Var(&pages, "pages", "canon page IDs to include in the brief, comma-separated or repeated")
+	fs.Var(&files, "files", "markdown/text files to include in the brief, comma-separated or repeated")
 	topic := fs.String("topic", "", "topic or question for the council (overrides config)")
 	rounds := fs.Int("rounds", 0, "number of member rounds before shepherd (1..3, overrides config)")
 	format := fs.String("format", "markdown", "output format: markdown or json")
@@ -775,6 +795,12 @@ func (e env) council(ctx context.Context, args []string) int {
 	}
 	if len(runs) > 0 {
 		cfg.Runs = runs
+	}
+	if len(pages) > 0 {
+		cfg.Pages = pages
+	}
+	if len(files) > 0 {
+		cfg.Files = files
 	}
 	if *topic != "" {
 		cfg.Topic = *topic

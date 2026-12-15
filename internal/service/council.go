@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +33,8 @@ type CouncilConfig struct {
 	Rounds   int             `yaml:"rounds,omitempty" json:"rounds"`
 	Scene    string          `yaml:"scene,omitempty" json:"scene,omitempty"`
 	Runs     []string        `yaml:"runs,omitempty" json:"runs,omitempty"`
+	Pages    []string        `yaml:"pages,omitempty" json:"pages,omitempty"`
+	Files    []string        `yaml:"files,omitempty" json:"files,omitempty"`
 	Topic    string          `yaml:"topic,omitempty" json:"topic,omitempty"`
 	Members  []CouncilMember `yaml:"members" json:"members"`
 	Shepherd CouncilMember   `yaml:"shepherd" json:"shepherd"`
@@ -159,8 +163,8 @@ func (s *Service) Council(ctx context.Context, bookName string, cfg CouncilConfi
 		return CouncilResult{}, fmt.Errorf("shepherd: %w", err)
 	}
 
-	// Build the brief from optional topic + scene packet + anonymized run drafts.
-	brief, drafts, err := buildCouncilBrief(store, bookName, cfg)
+	// Build the brief from optional topic + pages + files + scene packet + anonymized run drafts.
+	brief, drafts, err := s.buildCouncilBrief(ctx, store, bookName, cfg)
 	if err != nil {
 		return CouncilResult{}, err
 	}
@@ -168,7 +172,7 @@ func (s *Service) Council(ctx context.Context, bookName string, cfg CouncilConfi
 	// Allocate next council ID: YYYYMMDD-N under councils/.
 	now := s.deps.Clock().UTC()
 	date := now.Format("20060102")
-	existing, _ := store.ListFiles("councils")
+	existing, _ := listCouncilIDs(store)
 	seenID := map[string]bool{}
 	for _, name := range existing {
 		seenID[name] = true
@@ -325,17 +329,41 @@ func (s *Service) Council(ctx context.Context, bookName string, cfg CouncilConfi
 	return res, op.end(ctx, owned, "", nil, fmt.Sprintf("Finished %d-round council %s (%d members)", cfg.Rounds, id, len(cfg.Members)))
 }
 
-func buildCouncilBrief(store interface {
+func (s *Service) buildCouncilBrief(ctx context.Context, store interface {
 	ReadRun(id, rel string) ([]byte, error)
 }, bookName string, cfg CouncilConfig) (string, []CouncilDraft, error) {
-	if cfg.Topic == "" && (cfg.Scene == "" || len(cfg.Runs) == 0) {
-		return "", nil, &UsageError{"council needs a topic or --scene with --runs"}
+	if cfg.Topic == "" && len(cfg.Pages) == 0 && len(cfg.Files) == 0 && (cfg.Scene == "" || len(cfg.Runs) == 0) {
+		return "", nil, &UsageError{"council needs a topic, --pages, --files, or --scene with --runs"}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Editorial Council Brief — %s\n\n", bookName)
 	if cfg.Topic != "" {
 		b.WriteString("## Topic / Question\n\n")
 		b.WriteString(strings.TrimSpace(cfg.Topic) + "\n\n")
+	}
+	if len(cfg.Pages) > 0 {
+		res, err := s.lint(ctx, bookName, "HEAD")
+		if err != nil {
+			return "", nil, err
+		}
+		byID := map[string]struct{ title, path, body string }{}
+		for _, p := range res.Book.Pages {
+			byID[p.ID] = struct{ title, path, body string }{p.Title, p.Path, p.Body}
+		}
+		for _, id := range cfg.Pages {
+			p, ok := byID[id]
+			if !ok {
+				return "", nil, &UsageError{fmt.Sprintf("council page %q not found in canon", id)}
+			}
+			fmt.Fprintf(&b, "## Canon Page: %s (`%s`, `%s`)\n\n%s\n\n", p.title, id, p.path, strings.TrimSpace(p.body))
+		}
+	}
+	for _, path := range cfg.Files {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", nil, fmt.Errorf("read council file %q: %w", path, err)
+		}
+		fmt.Fprintf(&b, "## Document: %s\n\n%s\n\n", filepath.Base(path), strings.TrimSpace(string(data)))
 	}
 	var drafts []CouncilDraft
 	if cfg.Scene != "" && len(cfg.Runs) > 0 {

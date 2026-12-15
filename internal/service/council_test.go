@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -92,5 +94,32 @@ shepherd: {name: lead, runner: claude, model: sonnet}
 		if !strings.Contains(res.Transcript, want) {
 			t.Errorf("transcript lacks %q", want)
 		}
+	}
+
+	// Test --files input + Councils/CouncilView listing.
+	docPath := filepath.Join(t.TempDir(), "art-direction.md")
+	if err := os.WriteFile(docPath, []byte("# Art Direction\nWarm timber and rain."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fileCfg, err := ParseCouncilConfig([]byte(`
+rounds: 1
+files: [` + docPath + `]
+topic: Critique the art direction.
+members:
+  - {name: sonnet, runner: claude, model: sonnet}
+shepherd: {name: lead, runner: claude, model: sonnet}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res2, err := svc.Council(context.Background(), "b", fileCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := svc.Councils("b"); err != nil || len(list) != 2 || list[0].ID != res2.ID {
+		t.Fatalf("Councils = %+v, err=%v", list, err)
+	}
+	if detail, err := svc.CouncilView("b", res2.ID); err != nil || !strings.Contains(detail.Brief, "Warm timber and rain.") {
+		t.Fatalf("CouncilView = %+v, err=%v", detail, err)
 	}
 }

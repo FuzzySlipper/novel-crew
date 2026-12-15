@@ -830,7 +830,7 @@ One Go command, `novelist`:
 
 ```
 novelist new     BOOK --canon DIR --store DIR [--title TITLE] [--interview]   make a book: canon repository, store, config entry
-novelist serve   [--listen ADDR]                      web pages that show the pipeline at work
+novelist serve   [--listen ADDR | --host HOST --port PORT] [--base-path PATH]   web pages and JSON API that show the pipeline at work
 novelist compile BOOK [--canon REV] [--scenes RANGE]   build packets
 novelist write   BOOK RUN [--scenes RANGE]            run the writer: write what is not written yet
 novelist check   BOOK RUN [--checkers LIST] [--scenes RANGE] [--roles FILE]   run checkers
@@ -838,7 +838,7 @@ novelist check-draft [--prose FILE] [--inventions FILE] [--target N] [--toleranc
 novelist trim    BOOK RUN [--scenes RANGE]            trim marked sentences, re-check
 novelist run     BOOK --config FILE [--scenes RANGE]  make a run: compile, write, check, trim in order
 novelist report  BOOK RUN [--against RUN]...          counts, inventions, cost, comparison
-novelist council BOOK --config FILE [--scene SCENE] [--runs LIST] [--topic TEXT] [--rounds N]   multi-round editorial council with shepherd decision
+novelist council BOOK --config FILE [--scene SCENE] [--runs LIST] [--pages LIST] [--files LIST] [--topic TEXT] [--rounds N]   multi-round editorial council with shepherd decision
 novelist state   BOOK CHARACTER --at SCENE|EVENT       derived character state
 novelist route   BOOK RUN                             send findings to owning seats
 novelist notes   BOOK [take|close NOTE …]              read and answer notes left on the pages
@@ -857,12 +857,16 @@ with the event that set each value.
 
 ### novelist serve
 
-`novelist serve [--listen ADDR]` serves web pages that make the pipeline
-observable. Agents do the work, through the command and the canon
-repository; the pages show that work as it happens and as it accumulates, so
-someone who never opens a terminal can follow a book and steer it at the
-creative level. The pages are not a second control panel. They take only
-what a person decides: triage verdicts, notes for agents, and stopping work
+`novelist serve [--listen ADDR | --host HOST --port PORT] [--base-path PATH]`
+serves web pages and a small read-only JSON API (`/api/books`,
+`/api/b/{book}/entities`, `/api/b/{book}/councils`, `/api/b/{book}/councils/{id}`)
+that make the pipeline observable and embeddable behind a reverse proxy such as
+Asset Studio Hub (`--base-path` or `X-Forwarded-Prefix` rewrites root-relative
+links, form actions and SSE streams). Agents do the work, through the command
+and the canon repository; the pages show that work as it happens and as it
+accumulates, so someone who never opens a terminal can follow a book and steer
+it at the creative level. The pages are not a second control panel. They take
+only what a person decides: triage verdicts, notes for agents, and stopping work
 that should not go on (Patch, 2026-12-03).
 
 It listens on `0.0.0.0:7480` by default, every interface, because Patch works

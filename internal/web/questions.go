@@ -51,7 +51,7 @@ func (s *Server) setInvolvement(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
 		back = "/b/" + book
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	s.redirect(w, r, back)
 }
 
 // roundPage is one round, and for a round in sections, the section shown.
@@ -151,7 +151,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
 	} else if sec := f.Get("section"); sec != "" {
 		to += "&section=" + url.QueryEscape(sec)
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	s.redirect(w, r, to)
 }
 
 func contains(list []string, s string) bool { return indexOf(list, s) >= 0 }
